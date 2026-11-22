@@ -1,5 +1,5 @@
 ---
-description: "Writes or updates a page of the NSLS-II documentation site (the n2sndocs repository) using the n2sndocs-writing skill, in an n2sndocs worktree that the caller has already made. It edits files there only and runs no commands: it hands back the changed files, a suggested commit message and the exact build and lint commands for the caller to run. Give it the worktree path and every fact the page needs (commands, hostnames, paths, versions, behaviour); it will not invent them and marks gaps instead."
+description: "Writes or updates a page of the NSLS-II documentation site (the n2sndocs repository) using the n2sndocs-writing skill, in an n2sndocs worktree that the caller has already made. It edits files there only and runs no commands: it hands back the changed files, a suggested commit message and the exact build and lint commands for the caller to run. Give it the worktree path and every fact the page needs (commands, hostnames, paths, versions, behaviour); it will not invent them and marks gaps instead. To talk to it yourself, set mode all for it in your own opencode.json."
 mode: subagent
 color: "#27AE60"
 permissions:
