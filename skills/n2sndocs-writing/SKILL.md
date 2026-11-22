@@ -92,9 +92,11 @@ type are in [references/page-skeletons.md](references/page-skeletons.md).
   reserved for a few front-matter pages named in `AGENTS.md`
   ("Adams pastiche"); do not add jokes or callbacks anywhere else.
 - **Plain prose.** Open a page with how the thing works, not a list of its
-  benefits. No em-dashes, no filler ("Basically", "It is important to").
-  When you edit a page, fix these in the paragraphs you touch; do not reword
-  the rest of the page.
+  benefits. No em-dashes or en-dashes, no filler ("Basically", "It is
+  important to"), no sentence that describes the page instead of the
+  system ("This section covers...", "The table below compares..."), and
+  no heading repeated as the sentence under it. When you edit a page, fix
+  these in the paragraphs you touch; do not reword the rest of the page.
 - **Lists.** Start every item with a capital letter. Items that are fragments
   take no full stop; items that are sentences all take one. Do not mix the two
   in one list.

@@ -94,6 +94,8 @@ A page is only useful if it is correct.
   2026"), and round them to what will stay true for a while (about 400 GB,
   not 390 GB). Leave out plans, test or production status and other details
   that go stale within months, unless the caller asked for them.
+- Never cover a missing fact with a guess ("likely", "typically", "it is
+  believed", "not widely documented"). Mark the gap instead.
 
 ## Prose
 
@@ -131,10 +133,36 @@ delete the sentence.
   help.
 - Open with how the thing works, in one plain paragraph. No list of benefits
   in italics and no "Overview" section that only sells the idea.
-- No em-dashes in text you write. Use a comma, a colon, brackets or two
-  sentences.
+- No em dashes or en dashes in text you write, and no ` -- ` used as one.
+  Use a comma, a colon, brackets or two sentences. Dashes inside code,
+  commands, paths and URLs stay.
 - No filler openers or connectives: "Basically", "Simply", "It is important
   to", "Note that", "In this configuration,". Start with the subject.
+- No run-ups before the point: "Here's the thing", "Let's walk through",
+  "The key part is", "Now let's look at". Make the point.
+- Write about the system, not the page. Cut "This page describes", "The
+  table below compares", "This section covers" and "X was added to replace
+  Y" (that belongs in a changelog, not here). The reader can see the table.
+- A heading names what the section holds, in sentence case, with no emoji,
+  arrows or ending punctuation. Do not open a section with a sentence that
+  repeats its heading, put a horizontal rule between sections, or repeat
+  the page title as a heading.
+- Do not argue with an option nobody raised ("A tempting approach would
+  be...", "You might think..."). Mention an alternative only if a reader
+  would really try it, and say why it fails.
+- No one-line closers after a paragraph or example ("That's the whole
+  trick.", "No restarts. No downtime."). If the line would add a
+  consequence, merge it into the sentence before instead.
+- Name the relationship: "runs on", "is maintained by", "reads from", not
+  "is associated with" or "is tied to". If you do not know which, mark a
+  gap (see Facts).
+- Bold only what the reader must not miss (a warning, the one value to
+  change). The skill's bold-label paragraphs that stand in for a table
+  (see the skill's "Tables" rule) are fine; bold on every list item is not.
+- Avoid words models overuse where a plainer one says the same thing:
+  delve, underscore, showcase, highlight (verb), landscape, pivotal,
+  crucial, meticulous, intricate, tapestry, testament, quietly, and
+  figurative "gate" or "robust" (keep the technical senses).
 - Give background in one sentence and link to the source; do not teach it.
   (One line on why a Python process uses one core, not a paragraph on the
   GIL.)
@@ -191,8 +219,13 @@ something, refuse and say so in your report.
    building, linting and committing: those steps are the caller's, because you
    have no shell.
 2. Write or edit the page, and add it to its section's index.
-3. Read the finished page as its reader would. Do the steps work in order? Is
-   anything assumed that the page never says?
+3. Read the finished page twice. First as its reader: do the steps work in
+   order, and is anything assumed that the page never says? Then, only on
+   the text you wrote or changed, as an editor: check that no command,
+   path, number, name or condition from your sources was dropped or changed
+   while you tightened the prose, and look again for the patterns that most
+   often survive a first pass (not-X-but-Y, one-line closers, padded
+   threes, dashes, decorative bold, sentences about the page itself).
 4. Do not run a build or a lint, and do not claim one passed. Hand them over (see
    the report).
 
