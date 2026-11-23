@@ -1,6 +1,6 @@
 ---
 name: n2sndocs-writing
-description: Write, update and maintain pages of the NSLS-II documentation site (the n2sndocs repository, a Sphinx and MyST project). Use whenever the user wants to document something for NSLS-II staff, add or edit a how-to, debugging guide, explanation, reference or getting-started page, fix or refresh an existing docs page, add an acronym to the glossary, add a diagram or screenshot, move or rename a page, or prepare a docs pull request, even from another repository and even if they only say "put this in the docs". Covers choosing the page type, writing to the site's conventions, the fast build and lint checks, and the hand-off. Does not cover deleting pages, site configuration or build internals.
+description: Write, update and maintain pages of the NSLS-II documentation site (the n2sndocs repository, a Sphinx and MyST project). Use whenever the user wants to document something for NSLS-II staff, add or edit a how-to, debugging guide, explanation, reference or getting-started page, fix or refresh an existing docs page, add an acronym to the glossary, add a diagram or screenshot, move or rename a page, write or tidy a README or docs file in another repository that the site publishes (such as an Ansible role README), or prepare a docs pull request, even from another repository and even if they only say "put this in the docs". Covers choosing the page type, writing to the site's conventions, the fast build and lint checks, and the hand-off. Does not cover deleting pages, site configuration or build internals.
 ---
 
 # Writing NSLS-II docs (n2sndocs)
@@ -160,7 +160,30 @@ type are in [references/page-skeletons.md](references/page-skeletons.md).
 - Do not hand-edit generated content: `roles/`, the generated tables in
   `reference/network/`, and anything under `_build/` (`AGENTS.md`,
   "Generated directories"). Fix the source named there, usually in another
-  repository, and tell the user.
+  repository, and tell the user. For a README that is copied in, see "READMEs
+  and other published files".
+
+## READMEs and other published files
+
+Some of the site is written in other repositories. The README of an Ansible
+role (`roles/<name>/README.md` in `NSLS2/ansible`) is copied into the `roles/`
+section by the build, so the README is the page and it is edited in its own
+repository, not in a clone of n2sndocs. The same holds for any other README or
+`docs/*.md` file the user says the site publishes.
+
+- The conventions below on tone, headings, links, code fences and tables apply.
+  The rules on page types, section indexes, the glossary, images and moving
+  pages are for n2sndocs pages only: a README has no index entry and keeps its
+  file name.
+- That repository's own `AGENTS.md`, `CONTRIBUTING.md` and linter config win
+  (line length, list markers). The site build treats a warning as an error, so
+  write only Markdown that builds: no inline HTML, a language on every code
+  fence, links that resolve.
+- A README describes the code beside it. Check every variable, default, path
+  and command against the role's `defaults/`, `tasks/`, `templates/` and
+  `handlers/`; where they differ, report it instead of choosing one.
+- Hand off with that repository's lint command, not the n2sndocs build. The site
+  shows the change at its next build.
 
 ## Moving or renaming a page
 
