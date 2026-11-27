@@ -39,9 +39,10 @@ everything.
 
 The docs lookup is `/etc/opencode/skills/n2sn-docs/scripts/n2sn-docs.sh` with
 `status`, `toc`, `search <query>` or `doc <url>` (also run through `bash`).
-`docs-writer` also allows `n2sn_docs.py` in the same folder, run directly or
-through `uv run` or `uv run --script`, because the `n2sn-docs` skill tells the
-model to run that script and keeps the `.sh` file only as a wrapper.
+Every agent that has the lookup also allows `n2sn_docs.py` in the same folder,
+run directly or through `uv run` or `uv run --script`, because the `n2sn-docs`
+skill tells the model to run that script and keeps the `.sh` file only as a
+wrapper.
 
 **Pull requests.** `code-critic` reads a pull request with
 `/etc/opencode/skills/github-pat/scripts/gh_pr_status.py` and `view`, `diff` or
