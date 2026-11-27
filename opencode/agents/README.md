@@ -14,7 +14,7 @@ Every shared agent is opt-in: none exists until you ask for it by name
 | --- | --- | --- |
 | [`code-critic`](code-critic.md) | Review of a change (uncommitted work, a commit, a branch or a PR) for bugs, security problems and deviations from the project's patterns, checked against its documentation. Read-only: it reads files, runs read-only `git` lookups and reads a pull request through the `github-pat` script. Run it on a model from a different provider than the one that wrote the code ([below](#choosing-the-model-for-code-critic)) | any web page, any skill |
 | [`presentation-plan`](presentation-plan.md) | Plan a talk or slide deck for a scientific or DOE audience: story first, then slide text, facts and sources, pictures and slide previews, kept in the deck's `storyboard.md`. It builds scratch copies, renders previews, downloads pictures and runs the deck's skills. Never changes the deck itself | shell (asks), any web page, any skill, edits (ask) |
-| [`docs-writer`](docs-writer.md) | A page for the NSLS-II documentation site (`n2sndocs`), through the `n2sndocs-writing` skill, in a worktree that **you** made. It also writes or tidies a `README.md` or a `docs/*.md` file in another repository when the site publishes it, such as an Ansible role README. It edits only there | none |
+| [`docs-writer`](docs-writer.md) | A page for the NSLS-II documentation site (`n2sndocs`), through the `n2sndocs-writing` skill, in a worktree that **you** made. It also writes or tidies a `README.md` in another repository, such as an Ansible role README. It drafts first and asks once before writing, and every edit asks for your approval | none |
 
 None sets a model, so a subagent uses the model of the agent that started it.
 
@@ -31,7 +31,7 @@ everything.
 | shell, without asking | the exact read-only lookups under Git below, the docs lookup, the `github-pat` PR script | the same git, the docs lookup, the `bnl-pptx` script, `pixi exec`, `curl -fsSLo` | the docs lookup |
 | shell, asks | `git` and `gh` lookups with other arguments (`git diff <rev>`, `git show <rev>`, `git blame <file>`, `gh pr diff <number>`) | those, and every command not listed; every other `git` command is denied | nothing |
 | shell, other | denied | | denied |
-| edit, write | no | `storyboard.md` without asking, anything else asks | inside a folder named `n2sndocs*`, and a `README.md` or `docs/*.md` file elsewhere |
+| edit, write | no | `storyboard.md` without asking, anything else asks | inside a folder named `n2sndocs*`, or a `README.md` elsewhere, and every edit asks; `AGENTS.md`, `CLAUDE.md` and `.opencode/*` are denied even there |
 | `question` (ask you a multiple-choice question) | not set | yes, without asking | yes, without asking |
 | `webfetch`, `websearch` | any page; yes | any page; yes | none |
 | skills | any | the deck's skills without asking (`bnl-pptx`, `bnl-branding`, `figures`, `image-generation`, `image-enhancer`, `nsls2-artwork`, `n2sn-docs`); any other follows OpenCode's default for a skill with no rule | `n2sndocs-writing`, `n2sn-docs`, `nsls2-commit` |
@@ -39,6 +39,9 @@ everything.
 
 The docs lookup is `/etc/opencode/skills/n2sn-docs/scripts/n2sn-docs.sh` with
 `status`, `toc`, `search <query>` or `doc <url>` (also run through `bash`).
+`docs-writer` also allows `n2sn_docs.py` in the same folder, run directly or
+through `uv run` or `uv run --script`, because the `n2sn-docs` skill tells the
+model to run that script and keeps the `.sh` file only as a wrapper.
 
 **Pull requests.** `code-critic` reads a pull request with
 `/etc/opencode/skills/github-pat/scripts/gh_pr_status.py` and `view`, `diff` or
