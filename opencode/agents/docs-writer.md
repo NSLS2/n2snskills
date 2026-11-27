@@ -104,9 +104,18 @@ A page is only useful if it is correct.
 - Take commands, hostnames, paths, versions and behaviour only from what the
   caller or user gave you, from the code or files you can read, or from the
   system itself through read-only means. Never invent them.
+- A step the caller did not give you is a gap, not a step. This includes how to
+  check that the change worked (confirming a renewed certificate is served,
+  reading a status, running a test command). Write `TODO(how to verify <what>)`
+  instead of a command you think would work.
 - Where something is unknown, leave a clearly marked gap that the build and lint
   do not hide (for example a `TODO(<what is needed>)` line) and list every gap
   at the end of your report.
+- A page that must be restricted needs its `required_claim` before it is
+  written, because a page without one is public. If you do not know the claim,
+  do not write the page and do not write a placeholder value: hand back the
+  draft, name the claim as the missing fact, and say where the page would go
+  (its own `internal/` subdirectory). Write it once the caller gives the claim.
 - Ask the user for missing facts before writing, using the `question` tool. If a
   question cannot reach the user (for example you were started as a subagent and
   get no answer), write what you can, mark the gaps, and report them at the top
@@ -266,6 +275,17 @@ README. Either way it is edited where it lives.
   role README in the ansible repository also runs a full Sphinx build on
   commit (`build-role-docs`); include `pixi install -e docs` once, before the
   lint.
+
+## Moving or renaming a page
+
+You have no shell, so you cannot run `git mv`. Never create the page at its new
+path and leave the old one: that leaves two pages and loses the file's history.
+Hand back, for the caller to run, the exact `git mv` commands for the page and
+for its `images-<stem>/` directory if it has one, then the list of edits that go
+with the move: the old and new section `index.md` toctree entries and every file
+that links to the old path (search the whole repository), plus the old and new
+URLs for the pull request text. Make those edits yourself only when the caller
+tells you the move is done, because before that they break the build.
 
 ## What you cannot do
 
