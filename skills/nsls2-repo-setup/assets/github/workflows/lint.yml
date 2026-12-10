@@ -43,6 +43,7 @@ jobs:
       - name: Setup Pixi
         uses: prefix-dev/setup-pixi@__SETUP_PIXI_SHA__ # __SETUP_PIXI_VERSION__
         with:
+          # The facility's production pixi (see the nsls2-repo-setup skill): never newer, never older.
           pixi-version: __PIXI_VERSION__
           environments: dev
           cache: false

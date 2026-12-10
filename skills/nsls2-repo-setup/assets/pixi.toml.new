@@ -2,6 +2,9 @@
 # plus the pinned lint tools in the `dev` feature.
 
 [workspace]
+# Security floor: 0.82.1 is the first release that handles the emSign CA incident.
+# Raise it only when a pixi security fix requires it; it is not the CI version.
+requires-pixi = ">=0.82.1"
 authors = []
 channels = ["conda-forge"]
 description = "__REPO_DESCRIPTION__"

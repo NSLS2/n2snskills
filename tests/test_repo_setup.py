@@ -100,6 +100,10 @@ class LatestVersionsTests(unittest.TestCase):
                     {"version": "v27.0.0", "lts": False},
                     {"version": "v26.13.0", "lts": "Krypton"},
                 ]
+            if url.endswith("/biomejs/biome/releases/latest"):
+                return {"tag_name": "@biomejs/biome@2.6.7"}
+            if url == "https://registry.npmjs.org/htmlhint/latest":
+                return {"version": "1.9.2"}
             if "/git/ref/tags/" in url:
                 return {"object": {"type": "tag", "sha": "a" * 40}}
             if "/git/tags/" in url:
@@ -110,17 +114,76 @@ class LatestVersionsTests(unittest.TestCase):
 
         return get_json
 
+    @staticmethod
+    def _production_pixi(**kwargs):
+        return mock.patch.object(
+            latest.production_script,
+            "production_version",
+            **({"return_value": ("v1.2.3", "a stub")} | kwargs),
+        )
+
     def test_prints_every_pin(self):
-        with mock.patch.object(latest, "get_json", self._answers()):
+        with (
+            mock.patch.object(latest, "get_json", self._answers()),
+            self._production_pixi(),
+        ):
             rc, out, err = _run(latest.main)
         lines = dict(line.split("=", 1) for line in out.splitlines())
-        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(rc, 0)
+        self.assertEqual(
+            err, "latest_versions.py: PIXI_VERSION is v1.2.3 from a stub\n"
+        )
+        self.assertEqual(lines["PIXI_VERSION"], "v1.2.3")
+        self.assertEqual(lines["REV_BIOME"], "v2.6.7")
+        self.assertEqual(lines["VER_BIOME"], "2.6.7")
+        self.assertEqual(lines["VER_HTMLHINT"], "1.9.2")
+        self.assertEqual(lines["REV_TAPLO"], "v3.4.5")
+        self.assertEqual(lines["ACTIONS_SETUP_NODE_MAJOR"], "3")
+        for package in ("MYPY", "PYTEST", "TRIVY"):
+            self.assertEqual(lines[f"VER_{package}"], "1.2.3")
         self.assertEqual(lines["NODE_VERSION"], "26.13.0")
         self.assertEqual((lines["NODE_MAJOR"], lines["NODE_NEXT_MAJOR"]), ("26", "27"))
         self.assertEqual(lines["SETUP_PIXI_SHA"], "b" * 40)
         self.assertEqual(lines["ACTIONS_CHECKOUT_MAJOR"], "3")
         self.assertEqual(lines["VER_RUFF"], "1.2.3")
         self.assertEqual(lines["REV_SHELLCHECK_PY"], "v0.11.0.1")
+
+    def test_unknown_production_pixi_prints_nothing(self):
+        with (
+            mock.patch.object(latest, "get_json", self._answers()),
+            self._production_pixi(side_effect=ValueError("no source for the pixi")),
+        ):
+            rc, out, err = _run(latest.main)
+        self.assertEqual((rc, out), (1, ""))
+        self.assertIn("no source for the pixi", err)
+        self.assertIn("lookup failed for PIXI_VERSION", err)
+
+    def test_pixi_does_not_come_from_the_latest_github_release(self):
+        calls = []
+        answers = self._answers()
+
+        def get_json(url, github=False):
+            calls.append(url)
+            return answers(url, github)
+
+        with mock.patch.object(latest, "get_json", get_json), self._production_pixi():
+            _run(latest.main)
+        self.assertFalse(
+            [url for url in calls if url.endswith("/prefix-dev/pixi/releases/latest")]
+        )
+
+    def test_biome_needs_the_mirror_to_have_the_release_tag(self):
+        answers = self._answers()
+
+        def get_json(url, github=False):
+            if url.endswith("/biomejs/pre-commit/git/ref/tags/v2.6.7"):
+                raise OSError("HTTP Error 404")
+            return answers(url, github)
+
+        with mock.patch.object(latest, "get_json", get_json), self._production_pixi():
+            rc, out, err = _run(latest.main)
+        self.assertEqual((rc, out), (1, ""))
+        self.assertIn("lookup failed for REV_BIOME", err)
 
     def test_failed_lookup_prints_nothing(self):
         def conda(url):

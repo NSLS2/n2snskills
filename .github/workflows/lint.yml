@@ -43,6 +43,7 @@ jobs:
       - name: Setup Pixi
         uses: prefix-dev/setup-pixi@ad1da6449d9e506fd127fd67ab2d054a769f6a94 # v0.11.2
         with:
+          # Production pixi (AGENTS.md says where it comes from): never newer, never older.
           pixi-version: v0.83.0
           environments: dev
           cache: false

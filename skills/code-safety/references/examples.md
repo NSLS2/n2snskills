@@ -65,15 +65,16 @@ WORKDIR /app
 # tar/gzip are needed to unpack the pixi release; ubi-minimal ships
 # curl and CA certificates already.
 RUN microdnf install -y tar gzip && microdnf clean all
-# Look up releases upstream; update the installer URL, checksum, and
-# PIXI_VERSION together when upgrading.
+# Pin PIXI_VERSION to the pixi version this repository's CI uses (AGENTS.md
+# keeps them in step). When it changes, update the installer URL, its checksum
+# and PIXI_VERSION together.
 RUN curl --fail --silent --show-error --location \
     --connect-timeout 10 --max-time 60 \
-    https://raw.githubusercontent.com/prefix-dev/pixi/v0.82.0/install/install.sh \
+    https://raw.githubusercontent.com/prefix-dev/pixi/v0.83.0/install/install.sh \
     --output /tmp/install-pixi.sh \
-    && echo "4af98b590363c4c9ac3fe0abd0af6713f66499152686e037fd62be753c1f5e8e  /tmp/install-pixi.sh" \
+    && echo "78b2564c1a82c2f9174574116ac3a99e83a938969182833cf5e2a2bc445f53b1  /tmp/install-pixi.sh" \
     | sha256sum --check --strict \
-    && PIXI_VERSION=v0.82.0 PIXI_NO_TELEMETRY=1 bash /tmp/install-pixi.sh \
+    && PIXI_VERSION=v0.83.0 PIXI_NO_TELEMETRY=1 bash /tmp/install-pixi.sh \
     && rm /tmp/install-pixi.sh
 ENV PATH="/root/.pixi/bin:${PATH}"
 

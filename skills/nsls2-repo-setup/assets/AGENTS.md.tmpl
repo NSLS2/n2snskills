@@ -33,8 +33,10 @@ predate a rule are fixed when they are next edited.
 When upgrading a tool, update its pin everywhere it appears in the same
 change: `rev:` in `.pre-commit-config.yaml`, `pixi.toml` (then
 `pixi install -e dev` to refresh `pixi.lock`), and the `setup-pixi` SHA and
-pixi version in `.github/workflows/lint.yml`. Look up the current release;
-do not reuse versions from memory.
+pixi version in `.github/workflows/*.yml`. Look up the current release;
+do not reuse versions from memory. The exception is the pixi version: CI uses
+exactly the pixi the facility runs in production (see the nsls2-repo-setup
+skill), never a newer or an older one.
 
 ## Project notes
 
