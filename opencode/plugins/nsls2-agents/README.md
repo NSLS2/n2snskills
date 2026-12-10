@@ -75,7 +75,9 @@ parser (`Bun.YAML`) and creates the agent `<name>` with:
 | `description` | `description` (required) |
 | `mode` | `mode`; `subagent` if missing or not `primary`, `subagent` or `all` |
 | `color` | `color`, if set |
-| `permissions` | `permissions` (required, not empty), every rule in order |
+| `model` | `model`, if set: `provider/model` or `provider/model#variant`; ignored with one warning if it is not written that way. It does not check that the model exists |
+| `steps` | `steps`, if set: a whole number of 1 or more; ignored with one warning otherwise |
+| `permissions` | `permissions` (required, not empty), every rule in order, with a leading `~` or `~/` in a `resource` expanded to the home directory (OpenCode does not do this for the rules of a plugin's agent, so a `~/.ssh/*` deny would never match) |
 | `system` | the Markdown body |
 
 It skips, with one warning in the server log, a file without frontmatter or a
@@ -111,6 +113,14 @@ copies of the agents renamed `zz-*`:
   unknown names: the valid agent and one warning per unknown name;
   `"agents": 5`: one warning and no agent;
 - a user's `"mode": "all"` and a user's model took effect;
+- `model` and `steps` in an agent file reached the agent
+  (`opencode debug agents`), and a user's `model`, `steps` and `mode` replaced
+  them; a `model` without a provider, a `model` that is not text and a `steps`
+  of 0, 2.5 or `many` each gave one warning and the agent was still created; a
+  `model` naming a model that does not exist was kept, and a run then used the
+  session's own model;
+- `~/.ssh/*` and the other credential denies were expanded to the home
+  directory;
 - a different path to the same folder: loaded once, options ignored (above);
 - files without a description, with missing, blank or empty `permissions`, or
   with an unreadable rule were skipped with a warning (earlier version); `build`

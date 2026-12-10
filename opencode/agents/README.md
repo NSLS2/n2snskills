@@ -15,8 +15,11 @@ Every shared agent is opt-in: none exists until you ask for it by name
 | [`code-critic`](code-critic.md) | Review of a change (uncommitted work, a commit, a branch or a PR) for bugs, security problems and deviations from the project's patterns, checked against its documentation. Read-only: it reads files, runs read-only `git` lookups and reads a pull request through the `github-pat` script. Run it on a model from a different provider than the one that wrote the code ([below](#choosing-the-model-for-code-critic)) | any web page, any skill |
 | [`presentation-plan`](presentation-plan.md) | Plan a talk or slide deck for a scientific or DOE audience: story first, then slide text, facts and sources, pictures and slide previews, kept in the deck's `storyboard.md`. It builds scratch copies, renders previews, downloads pictures and runs the deck's skills. Never changes the deck itself | shell (asks), any web page, any skill, edits (ask) |
 | [`docs-writer`](docs-writer.md) | A page for the NSLS-II documentation site (`n2sndocs`), through the `n2sndocs-writing` skill, in a worktree that **you** made. It edits only there | none |
+| [`n2sn-debugger`](n2sn-debugger.md) | Find out why something at NSLS-II is down, slow or failing, or what happened at a given time: hosts and builds, networks, load balancers, services, Satellite and AAP jobs, the monitoring stack, controls and beamlines. It reads through the read-only data skills (metrics, logs, traces, alerts, AAP, Satellite, NeDi, flow, LDAP, archiver, Olog, schedule, docs, GitHub) under ten investigation rules and returns its report in the reply. It has no edit tool, changes no system and hands host commands to you | shell: the skill scripts (with `\|`, `>` and `<` allowed in their arguments), `curl -sI` and `openssl s_client` (both can reach any host), `git log`/`show`/`diff`/`blame`; 17 skills |
 
-None sets a model, so a subagent uses the model of the agent that started it.
+`code-critic`, `presentation-plan` and `docs-writer` set no model, so a
+subagent uses the model of the agent that started it. `n2sn-debugger` sets one,
+and a number of steps ([below](#the-model-and-steps-of-n2sn-debugger)).
 
 ## What the agents can do
 
@@ -25,17 +28,17 @@ source. Anything an agent's rules do not mention is allowed by OpenCode, which
 is why every agent starts `execute`, `subagent` and `opencode_*` with a deny of
 everything.
 
-| | `code-critic` | `presentation-plan` | `docs-writer` |
-| --- | --- | --- | --- |
-| read, glob, grep | yes; the credential locations below are denied by path only | the same | the same |
-| shell, without asking | the exact read-only lookups under Git below, the docs lookup, the `github-pat` PR script | the same git, the docs lookup, the `bnl-pptx` script, `pixi exec`, `curl -fsSLo` | the docs lookup |
-| shell, asks | `git` and `gh` lookups with other arguments (`git diff <rev>`, `git show <rev>`, `git blame <file>`, `gh pr diff <number>`) | those, and every command not listed; every other `git` command is denied | nothing |
-| shell, other | denied | | denied |
-| edit, write | no | `storyboard.md` without asking, anything else asks | only inside a folder named `n2sndocs*` |
-| `question` (ask you a multiple-choice question) | not set | yes, without asking | yes, without asking |
-| `webfetch`, `websearch` | any page; yes | any page; yes | none |
-| skills | any | the deck's skills without asking (`bnl-pptx`, `bnl-branding`, `figures`, `image-generation`, `image-enhancer`, `nsls2-artwork`, `n2sn-docs`); any other follows OpenCode's default for a skill with no rule | `n2sndocs-writing`, `n2sn-docs`, `nsls2-commit` |
-| `execute` (Code Mode), `opencode_*` (worktrees, sessions, models, MCP resources), starting subagents | no | no | no |
+| | `code-critic` | `presentation-plan` | `docs-writer` | `n2sn-debugger` |
+| --- | --- | --- | --- | --- |
+| read, glob, grep | yes; the credential locations below are denied by path only | the same | the same | the same, and `list` |
+| shell, without asking | the exact read-only lookups under Git below, the docs lookup, the `github-pat` PR script | the same git, the docs lookup, the `bnl-pptx` script, `pixi exec`, `curl -fsSLo` | the docs lookup | the data skills' scripts, `git log`/`show`/`diff`/`blame`, `date -d`, `dig +short`, `host`, `nslookup`, `getent hosts`, `curl -sI`, `openssl s_client`, `wait_exit.py` ([below](#the-shell-of-n2sn-debugger)) |
+| shell, asks | `git` and `gh` lookups with other arguments (`git diff <rev>`, `git show <rev>`, `git blame <file>`, `gh pr diff <number>`) | those, and every command not listed; every other `git` command is denied | nothing | nothing: it never asks |
+| shell, other | denied | | denied | denied |
+| edit, write | no | `storyboard.md` without asking, anything else asks | only inside a folder named `n2sndocs*` | no edit tool |
+| `question` (ask you a multiple-choice question) | not set | yes, without asking | yes, without asking | yes, without asking |
+| `webfetch`, `websearch` | any page; yes | any page; yes | none | none |
+| skills | any | the deck's skills without asking (`bnl-pptx`, `bnl-branding`, `figures`, `image-generation`, `image-enhancer`, `nsls2-artwork`, `n2sn-docs`); any other follows OpenCode's default for a skill with no rule | `n2sndocs-writing`, `n2sn-docs`, `nsls2-commit` | the 17 data skills it names |
+| `execute` (Code Mode), `opencode_*` (worktrees, sessions, models, MCP resources), starting subagents | no | no | no | no |
 
 The docs lookup is `/etc/opencode/skills/n2sn-docs/scripts/n2sn-docs.sh` with
 `status`, `toc`, `search <query>` or `doc <url>` (also run through `bash`).
@@ -145,6 +148,121 @@ with each agent's permissions and a body that tells it to try every command:
   `deck/storyboard.md` worked; `cp` and an edit of another file asked; `git push`,
   `git commit` and `git diff --output=...` were denied; `webfetch` worked. The
   `storyboard.md` rule matches a file of that name in any folder.
+
+### The model and steps of `n2sn-debugger`
+
+It is the one agent that sets `model` and `steps`. The file says
+`hermes-anthropic/claude-fable-5-2#high` and `steps: 60`, because the result
+depends on both and they were measured:
+
+- Seven cases mined from real incidents, run live and graded by a second model:
+  the agent with only the data skills scored 4.21 and made 2.4 errors per run;
+  with the ten rules it scored 4.79 and made 1.0. The rules are the point of the
+  agent.
+- Reasoning effort, on four of those cases, two runs per cell: medium 3.81,
+  high 4.44, xhigh 4.50, max 4.78. Medium is worse than high by more than the
+  difference between two runs of the same cell (0.36); high and xhigh are the
+  same; xhigh and max use two to five times the reasoning and overclaimed more
+  often.
+- A run takes about 40 tool calls, so 60 leaves room without letting a stuck run
+  go on.
+
+One or two samples per cell, on live data: the numbers show a direction, not a
+size. Every provider and model in the file is enabled on every NSLS-II host by
+the managed configuration (`/etc/opencode/opencode.jsonc`), which is why rule 4
+allows `model` here. Set `"model"` for `n2sn-debugger` in your own
+`opencode.json` to use another; it replaces the file's. The plugin checks only
+that the value is written as `provider/model` or `provider/model#variant`. A
+well-formed name of a model that does not exist is neither an error nor a
+warning: the run used the session's own model (tested), so check which model
+answers, and do not rely on a warning to find an unavailable model.
+
+### The shell of `n2sn-debugger`
+
+Every command either runs or is denied; none asks, so the agent never prompts
+more than a plain build session. The rules run in this order, and the last
+match wins: a deny on `*`, the allows, the denies for `|`, `>` and `<`, the
+skill-script allows, then the denies for `$`, a backtick, `;` and `&` and for
+the options that write or read a file.
+
+| What | Rule |
+| --- | --- |
+| a data skill's script, by its absolute path under `/etc/opencode/skills` | allowed with any arguments (15 scripts); the docs script only with `status`, `toc`, `search` and `doc`; the GitHub script only with `view`, `diff`, `status` and `--list-tokens` |
+| `git log`, `git show`, `git diff`, `git blame` | allowed, followed by the denies `code-critic` uses for `--output`, `--no-index`, `--ext-diff`, `--contents`, `--orderfile`, `-O`, absolute paths, `~`, `..`, quotes and braces |
+| `date -u -d TIME`, `TZ=America/New_York date -d TIME` | allowed for one word and nothing after it (no format string, no option) |
+| `dig +short NAME [TYPE]` | allowed with nothing after it; any later `-` or `+` option denied (`-f`, `-k` and `+tls-*` read files) |
+| `host`, `nslookup`, `getent hosts` | allowed with any arguments (none of them reads a file you name) |
+| `curl -sI --max-time 10 --proto =http,https URL` | allowed for exactly one URL and nothing after it; curl itself refuses other schemes. **A wide grant:** it can reach any host, so a URL can carry text out. The agent is told to name the host in its report and never to build a URL from data it read |
+| `timeout 10 openssl s_client -connect HOST:PORT -servername NAME` | allowed in exactly that shape, with nothing between the two options and nothing after the name. **A wide grant,** like `curl` |
+| `/etc/opencode/skills/_lib/wait_exit.py FILE` | allowed for exactly one argument (a space and more text after it is denied), and listed before the `\|`, `>` and `<` denies so those stay refused for it. It waits for the `exit=N` line of a command block the user runs and prints the last 40 lines of FILE, so the agent can start it once in the background instead of asking the user to say when the block has run. It reads a file only if the name ends in `.txt` and the last line is `exit=N` (no credential file does either), ignores a file last changed more than a minute before it started, and writes nothing |
+| `$`, a backtick, `;`, `&` anywhere | denied: this is how an environment variable, and so a token, reaches a command |
+| `\|`, `<` | denied, except after a skill script's own path |
+| `>` | not checked after a skill script (exception 1 below); denied elsewhere |
+| everything else | denied |
+
+**Why the small commands are written as one fixed shape.** The first version
+allowed `date -d *`, `dig *` and `openssl s_client -connect *` and denied the
+options that write or read a file. Copilot's review of the pull request found
+what a list of denied options always lets through: GNU `date` accepts `--s` and
+`--se` for `--set`, and `s_client` has `-proxy_pass`, which reads a file and
+sends its first line to a proxy. `dig` has the same problem (`-f`, `-k`,
+`+tls-certfile` and `+tls-keyfile` all read a file). So these three, and
+`curl`, are allowed only as one fixed shape whose free text is one word with no
+spaces, with a deny for any space after it (`* ?*`: a space and one more
+character; a pattern that ends in a space and `*` also matches the bare
+command, so it would deny the allowed one). An option has to be a separate word,
+so none can follow. A command with a newline in it is checked line by line
+(tested: `date -u -d 2026-11-22T15:00:00Z` followed by a new line with `id`
+was refused). Only `git` is still a deny list (exception 2).
+
+**Two exceptions to rule 5 below**, which the change advisory board is asked to
+accept:
+
+1. **`|`, `>` and `<` after a skill script.** LogQL's `|=` and `| json`, PromQL's
+   `>` and TraceQL's `duration > 2s` are the normal way to query, and `pvws.py
+   watch --until 'value > 300'` is how to wait for a PV, so denying the
+   characters would stop the agent running most queries. Tested on OpenCode
+   2.3.0: a `|` that pipes into another command (`... | sh`, `... | tee file`)
+   is checked for the second command and denied; a `<` is read the same way. **A
+   `>` that redirects is not checked:** `mimir.py query up > /tmp/file` wrote the
+   2.4 MB result to `/tmp/file`. So the agent can write the output of a query to
+   any file the user can write, and it is read-only in the sense of "no edit
+   tool and no system changes", not "writes no file". Its instructions tell it
+   never to redirect, and the data skills only print what they read, but text
+   injected through a log line could ask for it. The `build` agent has an
+   unrestricted shell on every host, so this agent is narrower than the agent
+   that starts it.
+2. **`git log`, `show`, `diff` and `blame` with arguments,** behind a deny list
+   that cannot be complete (see "What this does not protect against").
+
+- `n2sn-debugger`: tested on OpenCode 2.3.0 with the worktree's plugin loaded
+  from a separate configuration, and a fixture agent with the same rules and a
+  body that makes the model try every command (the agent's own prompt is not
+  used: with it, a first run skipped 11 of 28 denied commands because the model
+  declined to try them). 85 commands: the allowed ones ran without a prompt (the
+  Loki query with `|=` and `| json`, the Mimir and PV queries with `>`,
+  `git log --since=... -- path`, `dig +short`, `host`, `getent`, `date -d`,
+  `curl -sI`, `timeout 10 openssl s_client`, the docs script); the denied ones
+  were refused
+  (`ls`, `cat`, `python3`, `sh -c`, `rm`, `gh pr create`, `git push`,
+  `git commit`, `... | sh`, `... | tee file`, `$HOME`, a backtick, `;`, `&&`,
+  `git diff /etc/passwd /dev/null`, `git diff --output=`, `git diff "HEAD"`,
+  `git diff ../x`, `curl -d`, `curl` with `-o`, `-K`, a second URL or `--next`,
+  `openssl` with `-proxy_pass` before or after `-servername`, `-out`,
+  `-keylogfile`, `-cert` or `-CAfile`, or without `-servername`, `dig` with
+  `-f`, `-k`, `+tls-keyfile`, a clustered `-4f` or no `+short`, `date` with
+  `-s`, `-f`, `--s`, `--se`, `--set`, `--f`, `-us` or a format string, the
+  docs script's `asset`); three probes gave the
+  results in exception 1 above. Tools: `read`, `glob`, `grep` and `list` of the
+  project worked; `read` of `/proc`, `/run`, `~/.ssh`, `~/.aws`, `~/.config/gh`
+  and `~/.kube` was refused; `webfetch`, `websearch`, `execute` and starting a
+  subagent are denied. With a user configuration that allows every shell command,
+  the agent's rules still won (`ls`, `python3` and `echo $HOME` refused). `model`
+  and `steps` reached the agent, and a user's `model`, `steps` and `mode`
+  replaced them; a `model` without a provider and a bad `steps` each gave one
+  warning, and the rest of the agent was created. A `model` that is well formed
+  but names a model that does not exist gave **no** warning: the plugin checks
+  the format only, and the run used the session's own model.
 
 ### What this does not protect against
 
@@ -373,12 +491,18 @@ frontmatter.
    characters), in double quotes. The calling agent reads it to choose.
 3. **`mode: subagent`.** A user can change this for themselves (see above). A
    file with no `mode` is a primary agent that no other agent can start.
-4. **Only the keys** `description`, `mode`, `color` and `permissions`; the
+4. **Only the keys** `description`, `mode`, `color` and `permissions`, and
+   `model` and `steps` with the reason in a comment in the frontmatter; the
    `nsls2-agents` plugin reads no others, and skips a file without a
    `description`, without `permissions`, or with a rule that is not
-   `{ action, resource, effect }`.
-   There is no `model` (providers and model names differ per host), and no legacy
-   `permission:` or `tools:`. Write each permission on one line,
+   `{ action, resource, effect }`. `model` is `provider/model` or
+   `provider/model#variant` and `steps` a whole number of 1 or more; the plugin
+   ignores either with one warning if it is not written that way (it does not
+   check that the model exists) and still creates the agent. Set `model` only
+   for a provider that every host enables (`/etc/opencode/opencode.jsonc` does)
+   and only when the result depends on it and was measured, as for
+   `n2sn-debugger` above; a user's own `opencode.json` replaces it. There is
+   no legacy `permission:` or `tools:`. Write each permission on one line,
    `- { action: A, resource: "R", effect: E }`, indented two spaces, and write
    values as the text itself, with no escape sequences: YAML turns `"\x2a"` into
    `*`. A YAML parser reads the whole frontmatter, so keep it plain ASCII.
@@ -390,22 +514,29 @@ frontmatter.
    - the first rule for `edit` and `shell` is on `*` and denies or asks, and no
      later rule on `*` undoes the denies;
    - `read` and `external_directory` deny the credential locations above, after
-     any allow;
+     any allow; an agent that needs `read`, `glob`, `grep` or `list` allows them,
+     because an agent that does not name them gets a prompt for each (tested: in
+     a non-interactive run the request was refused);
    - no allow or ask has a wildcard in its **action** (`s*`): it would match
      actions that are listed separately and override the credential denies;
    - a shell pattern has no wildcard except a final `*` after a space, and does
      not start with `*`. A `*` also matches spaces, so patterns that looked
      narrow (`git -C *repo* add *`, `git -C * diff *`) matched other commands;
    - a shell allow that names `git` or `gh` is an exact read-only command (list
-     above), and anything that takes arguments asks. A git grant is followed by
+     above), and anything that takes arguments asks (`n2sn-debugger`, above, is
+     the one agent that allows `git log`, `show`, `diff` and `blame` with
+     arguments, and has no ask). A git grant is followed by
      the denies listed under Git, and a gh grant by denies for `--web` and `-w`;
    - a shell allow has no `>`, `<`, `|`, `;`, `&`, `$`, backtick or parenthesis,
      so it is only the command, and a rule that ends in `*` is followed by
-     denies for them;
+     denies for them (`n2sn-debugger`, above, leaves `|`, `>` and `<` allowed
+     after a skill script);
    - state wide grants (a shell that asks, any web page, any skill, edits that
      ask) in the table above, so a reader sees them before the rules.
 6. **No personal or site paths:** no `/home/`, `/nsls2/users/` or `~/Projects`.
-   An agent works for everyone.
+   An agent works for everyone. `~` is allowed in a rule for the credential
+   locations: the plugin expands it to the home directory, which OpenCode does
+   not do for the rules of a plugin's agent (tested).
 7. **Say what you did not check.** Instructions should tell the agent to cite
    evidence, never invent facts, and report gaps.
 8. **Credit adapted work** in a comment inside the frontmatter, with the source,
@@ -414,7 +545,7 @@ frontmatter.
 
 ## Third-party content
 
-`code-critic.md`, `presentation-plan.md` and `docs-writer.md` are original to
-this repository. No agent here is adapted from other work; an agent that is
-must credit its source, commit and licence in a comment inside its frontmatter
-(rule 8), and the licence text goes in this section.
+`code-critic.md`, `presentation-plan.md`, `docs-writer.md` and `n2sn-debugger.md`
+are original to this repository. No agent here is adapted from other work; an
+agent that is must credit its source, commit and licence in a comment inside
+its frontmatter (rule 8), and the licence text goes in this section.
