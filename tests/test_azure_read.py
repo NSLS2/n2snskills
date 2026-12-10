@@ -604,6 +604,15 @@ class Masking(Base):
         )
         self.assertEqual(count, 3)
 
+    def test_numbers_under_secret_keys_in_embedded_json_are_masked(self):
+        text = '{"password": 123456, "clientSecret": -98.5, "maxContextToken": 128000, "name": "x"}'
+        cleaned, count = az.clean({"message": text})
+        self.assertEqual(
+            cleaned["message"],
+            '{"password": "[redacted]", "clientSecret": "[redacted]", "maxContextToken": 128000, "name": "x"}',
+        )
+        self.assertEqual(count, 2)
+
     def test_value_under_a_secret_key(self):
         path = f"{SUBP}/resourceGroups/rg"
         body = {

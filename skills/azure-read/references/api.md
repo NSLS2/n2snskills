@@ -139,8 +139,9 @@ masked.
 cut to length: private key blocks, `Authorization` headers, bearer and basic
 credentials, JWTs, `NAME=value` pairs for account keys, SAS signatures
 (`sig=`), passwords and client secrets (also with a prefix such as
-`AZURE_CLIENT_SECRET=`, and quoted values as a whole), `"password": "..."` in
-embedded JSON, `--password VALUE` options, passwords in URLs, and GitHub, AWS
+`AZURE_CLIENT_SECRET=`, and quoted values as a whole), `"password": "..."` and
+`"password": 1234` in embedded JSON (a number under a key that is only about
+tokens stays), `--password VALUE` options, passwords in URLs, and GitHub, AWS
 and Slack token shapes. The script prints how many values it masked. The
 masking is a safety net for free text, not a guarantee.
 
