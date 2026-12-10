@@ -19,10 +19,14 @@ reviewer reads the code against them.
    nothing without them.
 2. **One folder per plugin,** directly under `opencode/plugins/`, with
    `index.js` (or `index.ts`) and a `README.md` saying what it does and when it
-   is active.
+   is active. A plugin with a terminal UI part keeps it in `tui.tsx` and exports
+   it as `./tui` in `package.json`; the terminal UI then loads it whenever the
+   server loads `index.js`, so the TUI part checks the same switch.
 3. **No dependencies.** The published tree is read-only, so nothing is
    installed into it. Import only `node:` built-ins and files in the plugin's
-   own folder. `package.json`, if present, holds only `"type": "module"` and
+   own folder. A TUI plugin may also import `@opencode/plugin/tui`,
+   `@opentui/core` and `solid-js`, which OpenCode provides at run time.
+   `package.json`, if present, holds only `"type": "module"`, `exports` and
    similar, never `dependencies` or `scripts`.
 4. **No connections and no programs.** A plugin changes the requests OpenCode
    makes. It does not make its own, and does not start processes.
