@@ -595,6 +595,15 @@ class Masking(Base):
         self.assertIn("Server=db;User Id=app;Password=[redacted];", out)
         self.assertIn("masked", err)
 
+    def test_camel_case_names_in_connection_strings_are_masked(self):
+        text = "TenantId=t1;ClientSecret=maskprobe42;AccessToken=maskprobe43;RefreshToken=maskprobe44;Name=ok"
+        cleaned, count = az.clean({"message": text})
+        self.assertEqual(
+            cleaned["message"],
+            "TenantId=t1;ClientSecret=[redacted];AccessToken=[redacted];RefreshToken=[redacted];Name=ok",
+        )
+        self.assertEqual(count, 3)
+
     def test_value_under_a_secret_key(self):
         path = f"{SUBP}/resourceGroups/rg"
         body = {

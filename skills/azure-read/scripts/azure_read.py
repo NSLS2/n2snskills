@@ -85,7 +85,7 @@ ERROR_TEXT = 2000  # characters of an error message printed
 # can hold one. These patterns are a convenience, not a guarantee.
 _KEY_BEGIN = r"-----BEGIN [A-Z ]*(?:PRIVATE|SECRET) KEY(?: BLOCK)?-----"
 _KEY_END = r"-----END [A-Z ]*(?:PRIVATE|SECRET) KEY(?: BLOCK)?-----"
-_WORDS = r"password|passwd|pwd|secret|client_secret|api[_-]?key|access_token|refresh_token|id_token"
+_WORDS = r"password|passwd|pwd|secret|client_?secret|api[_-]?key|access_?token|refresh_?token|id_token"
 # A value: double-quoted with escapes, single-quoted, or up to a separator; a quoted value is masked as a whole
 _VALUE = r"""(?:"(?:\\.|[^"\\\n])*(?:"|\\?(?=\n)|\\?\Z)|'[^'\n]*(?:'|(?=\n)|\Z)|[^\s;&"',]+)"""
 TEXT_MASKS: tuple[tuple[re.Pattern[str], str], ...] = (

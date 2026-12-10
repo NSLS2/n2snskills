@@ -146,7 +146,9 @@ masking is a safety net for free text, not a guarantee.
 
 ## Retries and limits
 
-- At most 30 requests per command, pages and retries included.
+- At most 30 requests per command, pages and retries included. Not counted: the
+  shared library connects again once when the gateway has closed a kept-alive
+  connection, and only for that, so a request is sent at most twice.
 - 429, 500, 502, 503, 504, a time out or a lost connection: up to two retries per
   request, after `Retry-After` seconds when given (else 1 s, then 2 s), with at
   most 30 s of waiting per command. HAProxy's own 503 "No backend token" is not
