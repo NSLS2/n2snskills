@@ -13,7 +13,7 @@ pointing to it so GitHub Copilot reviews use the same rules.
 | `__DEFAULT_BRANCH__` | the repository's default branch, found in the audit (never assumed to be `main`) |
 | `__BASE_REMOTE__` | the remote that tracks the shared repository, found in the audit: `upstream` if the clone has one, otherwise `origin` (never assumed to exist) |
 | `__REPO_PURPOSE__` | one or two sentences from the README; ask if unclear |
-| `__PROJECT_NOTES__` | repository-specific rules: layout, build and test commands, deployment caveats, things never to touch. Ask the user; write `None yet.` rather than inventing rules |
+| `__PROJECT_NOTES__` | repository-specific rules: layout, build, test and type-check commands (`pixi run -e dev test`, `npm test`, ...), deployment caveats, things never to touch. Ask the user; write `None yet.` rather than inventing rules |
 
 Keep the Git section pointing to the `nsls2-commit` skill (in
 `skills/nsls2-commit` of NSLS2/n2snskills) rather than copying commit rules;

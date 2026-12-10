@@ -1,0 +1,14 @@
+---
+# Fragment of .pre-commit-config.yaml: EditorConfig conformance. Copy the
+# entry under `repos:`. The tool is a release binary installed by
+# scripts/install_tools.py (see release-tools.pixi.toml); it needs .editorconfig
+# and .editorconfig-checker.json.
+repos:
+  - repo: local
+    hooks:
+      - id: editorconfig-checker
+        name: editorconfig-checker (pixi dev)
+        language: system
+        entry: pixi run --frozen -e dev editorconfig-checker -config .editorconfig-checker.json
+        types: [text]
+        require_serial: true

@@ -43,9 +43,14 @@ Differences that matter here:
 
 Delete the optional groups the repository does not need, and remove the
 matching packages from `pixi.toml` (for example `ruff` without Python).
-Repositories with other file types can add hooks the same way (n2sndocs on
-GitHub, `NSLS2/n2sndocs`, also runs prettier, HTMLHint, stylelint, ESLint and
-shfmt); add a hook only with a matching pin in one place.
+Further groups (mypy, Biome, HTMLHint, hadolint, dotenv-linter, EditorConfig,
+Taplo, a whole-repo markdownlint, Trivy) are fragments in `assets/hooks/`; see
+[hook-groups.md](hook-groups.md) and [profiles.md](profiles.md) for which
+repository gets which. Add a hook only with a matching pin in one place.
+
+`check-yaml` runs without `--unsafe` unless the YAML files use custom tags
+(Ansible's `!vault`, GitLab's `!reference`, ...); [hook-groups.md](hook-groups.md)
+says when and how to add it.
 
 ## Local hooks run through pixi
 
@@ -124,6 +129,9 @@ the hook is reused instead.
 | `zizmor.yaml` | `assets/zizmor.yaml` | allows tag pins for `actions/*` only |
 | `.codespellrc` | `assets/codespellrc` | skips `pixi.lock`; add project words |
 | ruff | none | `[tool.ruff]` in `pyproject.toml` **or** `.ruff.toml`, not both |
+| `biome.json` | `assets/biome.json` | JS/TS group; `$schema` version = hook `rev` |
+| `.editorconfig`, `.editorconfig-checker.json` | `assets/editorconfig`, `assets/editorconfig-checker.json` | EditorConfig group |
+| `.github/linters/.hadolint.yaml`, `.github/linters/trivy.yaml` | `assets/linters/hadolint.yaml`, `assets/linters/trivy.yaml` | container and Trivy groups |
 
 ## Existing failures
 

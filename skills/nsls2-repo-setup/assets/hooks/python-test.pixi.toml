@@ -1,0 +1,9 @@
+# Merge into the dev feature of the manifest (its dependencies and tasks).
+# Inside pyproject.toml use the tool.pixi. prefix on the table names.
+# Add pytest-asyncio for async code (for example FastAPI) and set
+# asyncio_mode in [tool.pytest.ini_options].
+[feature.dev.dependencies]
+pytest = "==__VER_PYTEST__"
+
+[feature.dev.tasks]
+test = "pytest"

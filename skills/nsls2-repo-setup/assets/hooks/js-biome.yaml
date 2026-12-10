@@ -1,0 +1,18 @@
+---
+# Fragment of .pre-commit-config.yaml: JavaScript, TypeScript, JSON and CSS
+# with Biome (format, lint and import sorting in one tool). Copy the entry
+# under `repos:`. Keep rev in step with "@biomejs/biome" in package.json (exact
+# version, no caret) and the $schema URL in biome.json. In an existing repo
+# whose imports are not sorted, use the biome-format and biome-lint hooks (same
+# entry options) instead of biome-check and adopt import sorting separately.
+# The hook's own file list also covers YAML and Markdown, which Biome would
+# reformat (against yamllint), so `files` limits it to the languages below.
+# Also exclude tsconfig*.json from the generic check-json hook: they allow
+# comments (JSONC), which Biome validates.
+repos:
+  - repo: https://github.com/biomejs/pre-commit
+    rev: __REV_BIOME__
+    hooks:
+      - id: biome-check
+        entry: biome check --write --error-on-warnings --files-ignore-unknown=true --no-errors-on-unmatched
+        files: \.(jsx?|tsx?|c(js|ts)|m(js|ts)|d\.(ts|cts|mts)|jsonc?|css)$

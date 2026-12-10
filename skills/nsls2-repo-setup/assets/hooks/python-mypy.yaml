@@ -1,0 +1,18 @@
+---
+# Fragment of .pre-commit-config.yaml: Python type checking with mypy.
+# Copy the entry under `repos:`. Pair it with python-mypy.pixi.toml.
+# The hook checks changed files; CI also type checks the whole package in the
+# python-typecheck job of the test workflow.
+repos:
+  - repo: local
+    hooks:
+      - id: mypy
+        name: mypy (pixi dev)
+        language: system
+        entry: pixi run --frozen -e dev mypy
+        types: [python]
+        # mypy keeps a SQLite cache, so parallel runs lock each other
+        require_serial: true
+        # If [tool.mypy] sets `files`, also add `pass_filenames: false`: mypy
+        # then does its own discovery (per-file runs can hit internal errors,
+        # for example with `from __future__ import annotations`).

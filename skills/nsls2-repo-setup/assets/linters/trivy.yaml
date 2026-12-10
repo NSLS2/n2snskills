@@ -1,0 +1,9 @@
+---
+# Trivy configuration, saved as .github/linters/trivy.yaml. The scan reports
+# findings and exits 0; to block merges add `exit-code: 1` under `scan:` or at
+# the top level together with a severity filter (`severity: [HIGH, CRITICAL]`).
+scan:
+  skip-dirs:
+    - "**/.pixi"
+    - "**/.tools"
+    - "**/node_modules"

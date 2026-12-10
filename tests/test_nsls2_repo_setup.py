@@ -1,0 +1,457 @@
+"""Tests for the helper scripts and templates of skills/nsls2-repo-setup.
+
+Everything runs offline: the GitHub lookups are replaced by stubs and the
+repositories under test are built in a temporary directory.
+"""
+
+import contextlib
+import importlib.util
+import io
+import json
+import pathlib
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+sys.dont_write_bytecode = (
+    True  # importing the scripts must not leave __pycache__ in the skill
+)
+
+SKILL = pathlib.Path(__file__).resolve().parents[1] / "skills" / "nsls2-repo-setup"
+
+
+def load(path, name):
+    spec = importlib.util.spec_from_file_location(name, SKILL / path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+detect = load("scripts/detect_profile.py", "detect_profile")
+pin_release = load("scripts/pin_release_tools.py", "pin_release_tools")
+install_tools = load("assets/scripts/install_tools.py", "install_tools")
+
+
+def write(root, files):
+    for name, text in files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+
+class YamlTagTests(unittest.TestCase):
+    def test_ansible_vault_is_a_custom_tag(self):
+        text = "password: !vault |\n  $ANSIBLE_VAULT;1.1;AES256\n  3162\n"
+        self.assertEqual(detect.yaml_custom_tags(text), {"!vault"})
+
+    def test_other_custom_tags(self):
+        self.assertEqual(
+            detect.yaml_custom_tags("a: !reference [x, y]\n"), {"!reference"}
+        )
+        self.assertEqual(
+            detect.yaml_custom_tags("a: !!python/object:foo.Bar {}\n"),
+            {"!!python/object:foo.Bar"},
+        )
+        self.assertEqual(detect.yaml_custom_tags("- !unsafe '{{ x }}'\n"), {"!unsafe"})
+
+    def test_core_tags_are_not_custom(self):
+        self.assertEqual(
+            detect.yaml_custom_tags("a: !!str 12\nb: !!binary abc\n"), set()
+        )
+
+    def test_expressions_comments_quotes_and_block_scalars_are_ignored(self):
+        text = (
+            "if: ${{ !cancelled() }}\n"
+            "msg: 'it is !important'\n"
+            'other: "also !tagged"\n'
+            "# a: !commented\n"
+            "when: a != b\n"
+            "run: |\n"
+            "  if ! grep -q x file; then echo !boom; fi\n"
+            "  echo !vault\n"
+            "next: value  # !trailing\n"
+            "tmpl: {{ x | default(!foo) }}\n"
+        )
+        self.assertEqual(detect.yaml_custom_tags(text), set())
+
+    def test_scan_after_a_block_scalar_resumes(self):
+        text = "run: |\n  echo hi\nsecret: !vault |\n  data\n"
+        self.assertEqual(detect.yaml_custom_tags(text), {"!vault"})
+
+
+class ScanTests(unittest.TestCase):
+    def scan(self, files):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            write(root, files)
+            return detect.scan(root, use_git=False)
+
+    def test_docs_repo(self):
+        result = self.scan({"README.md": "# docs\n", "mkdocs.yml": "site_name: x\n"})
+        self.assertEqual(result["profiles"], ["docs"])
+        self.assertEqual(result["hook-groups"], [])
+        self.assertFalse(result["check-yaml-unsafe"])
+
+    def test_python_project_with_tests(self):
+        result = self.scan(
+            {
+                "pyproject.toml": '[project]\nname = "x"\n\n[tool.mypy]\nfiles = ["src"]\n',
+                "src/x/__init__.py": "",
+                "tests/test_x.py": "def test_x():\n    pass\n",
+            }
+        )
+        self.assertEqual(result["profiles"], ["python"])
+        self.assertIn("python-mypy", result["hook-groups"])
+        self.assertIn("python-test", result["hook-groups"])
+        self.assertIn("test.yml (python jobs)", result["workflows"])
+        self.assertTrue(result["mypy-config"])
+
+    def test_python_scripts_only_is_not_a_python_project(self):
+        result = self.scan({"tool.py": "print(1)\n", "README.md": "x\n"})
+        self.assertEqual(result["profiles"], ["docs"])
+        self.assertNotIn("python-mypy", result["hook-groups"])
+
+    def test_python_application_with_only_a_pixi_manifest(self):
+        result = self.scan(
+            {
+                "backend/pixi.toml": '[dependencies]\npython = "3.13.*"\nfastapi = "*"\n',
+                "backend/app/main.py": "",
+                "backend/tests/test_main.py": "",
+            }
+        )
+        self.assertEqual(result["python-dirs"], ["backend"])
+        self.assertEqual(result["profiles"], ["fastapi-service"])
+        self.assertIn("python-mypy", result["hook-groups"])
+
+    def test_python_in_a_dev_feature_does_not_make_a_python_project(self):
+        result = self.scan(
+            {
+                "pixi.toml": '[feature.dev.dependencies]\npython = ">=3.11"\n',
+                "scripts/install_tools.py": "",
+                "README.md": "x\n",
+            }
+        )
+        self.assertFalse(result["python-project"])
+        self.assertNotIn("python-mypy", result["hook-groups"])
+
+    def test_fastapi_service_with_container(self):
+        result = self.scan(
+            {
+                "pyproject.toml": '[project]\nname = "x"\ndependencies = ["fastapi>=0.1"]\n',
+                "src/x/app.py": "",
+                "tests/test_app.py": "",
+                "Containerfile": "FROM python:3\n",
+                ".env.example": "A=1\n",
+            }
+        )
+        self.assertEqual(result["profiles"], ["fastapi-service"])
+        self.assertIn("containers", result["hook-groups"])
+        self.assertIn("trivy", result["hook-groups"])
+        self.assertIn("trivy.yml", result["workflows"])
+
+    def test_vite_ssr_frontend_without_tests(self):
+        package = {
+            "name": "f",
+            "type": "module",
+            "scripts": {"build:server": "vite build --ssr"},
+            "dependencies": {"express": "^5", "react": "^18"},
+            "devDependencies": {
+                "vite": "^6",
+                "@vitejs/plugin-react": "^4",
+                "typescript": "^5",
+            },
+        }
+        result = self.scan(
+            {
+                "frontend/package.json": json.dumps(package),
+                "frontend/index.html": "<html></html>",
+            }
+        )
+        self.assertEqual(result["profiles"], ["vite-ssr"])
+        self.assertIn("js-biome", result["hook-groups"])
+        self.assertIn("html-htmlhint", result["hook-groups"])
+        self.assertNotIn("test.yml (js jobs)", result["workflows"])
+        facts = result["node"]["frontend"]
+        self.assertEqual(facts["type"], "module")
+        self.assertEqual(facts["transformer"], ["@vitejs/plugin-react"])
+
+    def test_nextjs_with_jest(self):
+        package = {
+            "scripts": {"test": "jest", "build": "next build"},
+            "dependencies": {"next": "14", "react": "18"},
+            "devDependencies": {
+                "jest": "^29",
+                "babel-jest": "^29",
+                "eslint": "^8",
+                "husky": "^8",
+            },
+        }
+        result = self.scan(
+            {"package.json": json.dumps(package), "package-lock.json": "{}"}
+        )
+        self.assertEqual(result["profiles"], ["nextjs"])
+        self.assertIn("test.yml (js jobs)", result["workflows"])
+        facts = result["node"]["."]
+        self.assertEqual(facts["test-runner"], ["jest"])
+        self.assertEqual(facts["linters"], ["eslint", "husky"])
+        self.assertEqual(facts["lockfile"], "package-lock.json")
+
+    def test_nested_pixi_manifest_and_missing_lock(self):
+        result = self.scan(
+            {
+                "pixi.toml": "[workspace]\n",
+                "pixi.lock": "",
+                "backend/pixi.toml": "[workspace]\n",
+                "tool/pyproject.toml": "[tool.pixi.workspace]\n",
+            }
+        )
+        found = {m["manifest"]: m["lock-tracked"] for m in result["pixi-manifests"]}
+        self.assertEqual(
+            found,
+            {
+                "pixi.toml": True,
+                "backend/pixi.toml": False,
+                "tool/pyproject.toml": False,
+            },
+        )
+
+    def test_custom_tags_are_reported_per_file(self):
+        result = self.scan(
+            {"roles/a/vars/main.yml": "x: !vault |\n  data\n", "ok.yml": "a: 1\n"}
+        )
+        self.assertEqual(
+            result["yaml-custom-tags"], {"!vault": ["roles/a/vars/main.yml"]}
+        )
+        self.assertTrue(result["check-yaml-unsafe"])
+
+    def test_render_and_main(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            write(pathlib.Path(tmp), {"README.md": "x\n"})
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(detect.main(["--no-git", tmp]), 0)
+            self.assertIn("profiles: docs", out.getvalue())
+            self.assertEqual(detect.main(["--no-git", tmp + "/missing"]), 2)
+
+
+class PinReleaseToolsTests(unittest.TestCase):
+    def release(self, digest="sha256:" + "1" * 64):
+        names = set(pin_release.CATALOG["hadolint"]["assets"].values())
+        return {
+            "tag_name": "v2.15.1",
+            "assets": [
+                {
+                    "name": n,
+                    "digest": digest,
+                    "browser_download_url": f"https://github.com/hadolint/hadolint/releases/download/v2.15.1/{n}",
+                }
+                for n in names
+            ],
+        }
+
+    def test_pin(self):
+        with mock.patch.object(pin_release, "api", return_value=self.release()):
+            entry = pin_release.pin("hadolint")
+        self.assertEqual(entry["version"], "2.15.1")
+        self.assertIsNone(entry["member"])
+        self.assertEqual(set(entry["assets"]), set(pin_release.PLATFORMS))
+        self.assertEqual(entry["assets"]["linux-64"]["sha256"], "1" * 64)
+
+    def test_missing_digest_fails_closed(self):
+        out, err = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.object(
+                pin_release, "api", return_value=self.release(digest=None)
+            ),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            self.assertEqual(pin_release.main(["hadolint"]), 1)
+        self.assertEqual(out.getvalue(), "")
+        self.assertIn("lookup failed", err.getvalue())
+
+    def test_unknown_tool(self):
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(pin_release.main(["nosuchtool"]), 2)
+
+    def test_output_is_loadable_by_install_tools(self):
+        out = io.StringIO()
+        with (
+            mock.patch.object(pin_release, "api", return_value=self.release()),
+            contextlib.redirect_stdout(out),
+        ):
+            self.assertEqual(pin_release.main(["hadolint"]), 0)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "tools.json"
+            path.write_text(out.getvalue(), encoding="utf-8")
+            tools = install_tools.load_tools(path)
+        self.assertEqual(tools["hadolint"].version, "2.15.1")
+
+
+class InstallToolsTests(unittest.TestCase):
+    def tool(self, sha="0" * 64):
+        asset = install_tools.Asset("https://example.invalid/tool", sha)
+        return install_tools.Tool("1.0.0", None, {"linux-64": asset})
+
+    @staticmethod
+    def patch_dirs(stack, tools_dir):
+        stack.enter_context(mock.patch.object(install_tools, "TOOLS_DIR", tools_dir))
+        stack.enter_context(
+            mock.patch.object(install_tools, "BIN_DIR", tools_dir / "bin")
+        )
+
+    def test_load_tools_rejects_a_bad_checksum_or_url(self):
+        for url, sha in (("https://x/y", "nothex"), ("http://x/y", "0" * 64)):
+            data = {
+                "tools": {
+                    "t": {
+                        "version": "1",
+                        "member": None,
+                        "assets": {"linux-64": {"url": url, "sha256": sha}},
+                    }
+                }
+            }
+            with tempfile.TemporaryDirectory() as tmp:
+                path = pathlib.Path(tmp) / "tools.json"
+                path.write_text(json.dumps(data), encoding="utf-8")
+                with self.assertRaises(SystemExit):
+                    install_tools.load_tools(path)
+
+    def test_download_refuses_plain_http(self):
+        with self.assertRaises(ValueError):
+            install_tools.download(
+                "http://example.invalid/x", pathlib.Path("/nonexistent")
+            )
+
+    def test_checksum_mismatch_installs_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tools_dir = pathlib.Path(tmp) / ".tools"
+            with contextlib.ExitStack() as stack:
+                self.patch_dirs(stack, tools_dir)
+                stack.enter_context(
+                    mock.patch.object(install_tools, "download", return_value="f" * 64)
+                )
+                stack.enter_context(contextlib.redirect_stderr(io.StringIO()))
+                with self.assertRaises(SystemExit) as caught:
+                    install_tools.install("t", self.tool(), "linux-64")
+            self.assertIn("SHA-256 mismatch", str(caught.exception))
+            self.assertFalse((tools_dir / "bin" / "t").exists())
+
+    def test_matching_checksum_installs_the_binary(self):
+        def fake_download(url, dest):
+            dest.write_bytes(b"#!/bin/sh\n")
+            return "0" * 64
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tools_dir = pathlib.Path(tmp) / ".tools"
+            with contextlib.ExitStack() as stack:
+                self.patch_dirs(stack, tools_dir)
+                stack.enter_context(
+                    mock.patch.object(
+                        install_tools, "download", side_effect=fake_download
+                    )
+                )
+                stack.enter_context(contextlib.redirect_stderr(io.StringIO()))
+                install_tools.install("t", self.tool(), "linux-64")
+            self.assertTrue((tools_dir / "bin" / "t").is_file())
+
+
+class TemplateTests(unittest.TestCase):
+    EXTRA_KEYS = frozenset({
+        "REPO_NAME", "REPO_DESCRIPTION", "REPO_PURPOSE", "DEFAULT_BRANCH", "BASE_REMOTE", "PY_DIR", "JS_DIR",
+        "PROJECT_NOTES", "YEAR", "COPYRIGHT_HOLDER", "SCOPE_HUMAN", "SCOPE_AI", "PURPOSE", "PROVIDERS", "MODELS",
+        "LEVEL", "INPUT_DATA", "DATE", "TOOLS",
+    })  # fmt: skip
+
+    @staticmethod
+    def version_keys():
+        script = (SKILL / "scripts" / "latest_versions.py").read_text(encoding="utf-8")
+        keys = set(re.findall(r'lookup\(\s*"([A-Z0-9_]+)"', script))
+        loop = re.search(r"for package in \(([^)]*)\):", script)
+        keys |= {
+            "VER_" + name.upper() for name in re.findall(r'"([a-z]+)"', loop.group(1))
+        }
+        return keys
+
+    def test_every_placeholder_has_a_source(self):
+        known = self.version_keys() | self.EXTRA_KEYS
+        for path in sorted((SKILL / "assets").rglob("*")):
+            if not path.is_file():
+                continue
+            for key in re.findall(
+                r"__([A-Z][A-Z0-9_]*[A-Z0-9])__", path.read_text(encoding="utf-8")
+            ):
+                self.assertIn(
+                    key,
+                    known,
+                    f"{path.relative_to(SKILL)}: placeholder {key} has no source",
+                )
+
+    def test_new_templates_fill_completely(self):
+        values = {key: "1.2.3" for key in self.version_keys() | self.EXTRA_KEYS}
+        values.update(
+            SETUP_PIXI_SHA="a" * 40,
+            DEFAULT_BRANCH="main",
+            PY_DIR="backend",
+            JS_DIR="frontend",
+        )
+        templates = [
+            "assets/github/workflows/lint.yml",
+            "assets/github/workflows/pixi-lock.yml",
+            "assets/github/workflows/test.yml",
+            "assets/github/workflows/trivy.yml",
+            "assets/biome.json",
+            *sorted(
+                str(p.relative_to(SKILL))
+                for p in (SKILL / "assets" / "hooks").iterdir()
+            ),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            values_file = pathlib.Path(tmp) / "values.env"
+            values_file.write_text(
+                "".join(f"{k}={v}\n" for k, v in values.items()), encoding="utf-8"
+            )
+            for template in templates:
+                run = subprocess.run(
+                    [
+                        sys.executable,
+                        str(SKILL / "scripts" / "fill.py"),
+                        str(values_file),
+                        str(SKILL / template),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(run.returncode, 0, f"{template}: {run.stderr}")
+                self.assertNotRegex(run.stdout, r"__[A-Z][A-Z0-9_]*__")
+
+    def test_hook_fragments_are_whole_configs(self):
+        for path in sorted((SKILL / "assets" / "hooks").glob("*.yaml")):
+            text = path.read_text(encoding="utf-8")
+            self.assertRegex(text, r"(?m)^repos:$", path.name)
+            self.assertRegex(text, r"(?m)^  - repo: ", path.name)
+
+    def test_json_and_workflow_assets_parse(self):
+        json.loads(
+            (SKILL / "assets" / "editorconfig-checker.json").read_text(encoding="utf-8")
+        )
+        text = (SKILL / "assets" / "github" / "workflows" / "test.yml").read_text(
+            encoding="utf-8"
+        )
+        for job in (
+            "python-test",
+            "python-typecheck",
+            "python-build",
+            "js-test",
+            "js-typecheck",
+            "js-build",
+        ):
+            self.assertRegex(text, rf"(?m)^  {job}:$")
+
+
+if __name__ == "__main__":
+    unittest.main()

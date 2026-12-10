@@ -83,6 +83,7 @@ jobs:
           fi
 
       - name: Run prek
+        id: prek
         env:
           FROM_REF: ${{ steps.refs.outputs.from_ref }}
           TO_REF: ${{ steps.refs.outputs.to_ref }}
@@ -90,10 +91,34 @@ jobs:
           set -euo pipefail
           if [[ -n "$FROM_REF" ]]; then
             pixi run --locked -e dev prek run --from-ref "$FROM_REF" --to-ref "$TO_REF" \
-              --show-diff-on-failure --color always
+              --show-diff-on-failure --color always 2>&1 | tee "${RUNNER_TEMP}/prek-output.txt"
           else
-            pixi run --locked -e dev prek run --all-files --show-diff-on-failure --color always
+            pixi run --locked -e dev prek run --all-files --show-diff-on-failure --color always \
+              2>&1 | tee "${RUNNER_TEMP}/prek-output.txt"
           fi
+
+      # OPTIONAL: remove this step if the job summary is not wanted.
+      - name: Write job summary
+        if: ${{ always() && steps.prek.outcome != 'skipped' }}
+        env:
+          PREK_OUTCOME: ${{ steps.prek.outcome }}
+        run: |
+          {
+            echo "## Lint results"
+            echo
+            if [[ "$PREK_OUTCOME" == "success" ]]; then
+              echo "All hooks passed."
+            else
+              echo "One or more hooks failed."
+            fi
+            echo
+            if [[ -s "${RUNNER_TEMP}/prek-output.txt" ]]; then
+              echo '````text'
+              sed 's/\x1b\[[0-9;]*m//g' "${RUNNER_TEMP}/prek-output.txt" | head -c 500000
+              echo
+              echo '````'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
       # The gitleaks hook in the run above only sees staged changes (none in
       # CI), so scan the same commit range (or the whole history) here. It runs

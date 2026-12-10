@@ -1,0 +1,56 @@
+---
+# Verifies that every pixi.lock in the repository matches its manifest: each
+# pixi.toml, and each pyproject.toml that has [tool.pixi.*] tables, including
+# nested ones (for example backend/ or roles/*/). Fails if a lock is stale or
+# was not regenerated after a dependency change. The lint workflow only checks
+# the root `dev` environment.
+
+name: Pixi lock files
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: ["__DEFAULT_BRANCH__"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check-pixi-lock:
+    name: Check pixi lock files match their manifests
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v__ACTIONS_CHECKOUT_MAJOR__
+        with:
+          persist-credentials: false
+
+      - name: Setup Pixi
+        uses: prefix-dev/setup-pixi@__SETUP_PIXI_SHA__ # __SETUP_PIXI_VERSION__
+        with:
+          # The facility's production pixi (see the nsls2-repo-setup skill): never newer, never older.
+          pixi-version: __PIXI_VERSION__
+          run-install: false
+          cache: false
+
+      - name: Check that pixi lock files match their manifests
+        run: |
+          set -euo pipefail
+          # NUL-separated so odd file names cannot be split or interpreted
+          mapfile -d '' manifests < <(
+            find . \( -name .pixi -o -name .git -o -name node_modules \) -prune -o \
+              \( -name pixi.toml -o \
+                -name pyproject.toml -exec grep -q '^\[tool\.pixi\.' {} \; \) -print0
+          )
+          if [[ ${#manifests[@]} -eq 0 ]]; then
+            echo "No pixi manifest found" >&2
+            exit 1
+          fi
+          status=0
+          for manifest in "${manifests[@]}"; do
+            echo "::group::${manifest}"
+            pixi lock --check --manifest-path "$manifest" || status=1
+            echo "::endgroup::"
+          done
+          exit "$status"

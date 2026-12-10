@@ -8,6 +8,8 @@
 # upstream hooks are pinned by `rev:`. Keep both in lockstep when upgrading.
 #
 # Delete the optional groups the repository does not need (marked OPTIONAL).
+# Further groups (mypy, Biome, HTMLHint, hadolint, ...) are fragments in
+# assets/hooks/ of the nsls2-repo-setup skill.
 
 # Node-based hooks (markdownlint) get a pinned Node, so every run uses the same
 # release. prek uses a matching Node it finds and downloads one otherwise.
@@ -24,6 +26,8 @@ repos:
     hooks:
       - id: trailing-whitespace
       - id: end-of-file-fixer
+      # Add `args: [--unsafe]` only if the YAML uses custom tags (for example
+      # Ansible's !vault); scripts/detect_profile.py reports them.
       - id: check-yaml
       - id: check-json
       - id: check-toml
