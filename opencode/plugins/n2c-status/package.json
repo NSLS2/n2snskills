@@ -1,0 +1,9 @@
+{
+  "name": "n2c-status",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./tui": "./tui.tsx"
+  }
+}
