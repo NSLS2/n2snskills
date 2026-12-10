@@ -768,6 +768,43 @@ class MailReadTests(Base):
             )
         )
 
+    def test_thread_counts_only_the_mailbox_addresses_as_mine(self):
+        self.json("thread", C1)
+        me = [q for m, p, q, _ in self.graph.requests if p == "/v1.0/me"]
+        self.assertEqual(me[0]["$select"], "mail,userPrincipalName")
+        shaped = m365_read.shape_thread(
+            "conv",
+            [
+                {
+                    "sentDateTime": "2026-11-06T10:00:00Z",
+                    "from": {
+                        "emailAddress": {
+                            "name": "Me, at home",
+                            "address": "me@home.example",
+                        }
+                    },
+                }
+            ],
+            {"someone@bnl.gov"},
+            None,
+        )
+        self.assertEqual(shaped["state"], "reply_pending")
+
+    def test_links_in_display_names_are_hidden_and_counted(self):
+        links = m365_read.Links()
+        entry = {
+            "emailAddress": {
+                "name": "Join https://example.org/j?pwd=NAMESECRET",
+                "address": "a@example.org",
+            }
+        }
+        self.assertEqual(
+            m365_read.person(entry, links),
+            {"name": "Join <link>", "address": "a@example.org"},
+        )
+        self.assertEqual(links.count, 1)
+        self.assertNotIn("NAMESECRET", json.dumps(m365_read.person(entry)))
+
     def test_thread_checks_its_arguments(self):
         for bad in ("short", "AAQk'; DROP", "x" * 700):
             code, _, err = self.read("thread", bad)

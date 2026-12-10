@@ -233,10 +233,14 @@ def clip(text: str | None, limit: int, full: bool = False) -> str:
     return text if full or len(text) <= limit else text[:limit] + " [...]"
 
 
-def person(entry: dict | None) -> dict | None:
+def person(entry: dict | None, links: Links | None = None) -> dict | None:
+    """Name and address; a link in the display name is hidden like any other."""
     address = (entry or {}).get("emailAddress")
     return (
-        {"name": address.get("name"), "address": address.get("address")}
+        {
+            "name": (links or Links()).hide(address.get("name")),
+            "address": address.get("address"),
+        }
         if address
         else None
     )
@@ -284,14 +288,14 @@ def shape_message(
         return {
             "id": message.get("id"),
             "subject": f"(hidden: marked {sensitivity})",
-            "from": person(message.get("from")),
+            "from": person(message.get("from"), links),
             "received": message.get("receivedDateTime"),
             "sensitivity": sensitivity,
         }
     shaped = {
         "id": message.get("id"),
         "subject": links.hide(message.get("subject")),
-        "from": person(message.get("from")),
+        "from": person(message.get("from"), links),
         "received": message.get("receivedDateTime"),
         "is_read": message.get("isRead"),
         "has_attachments": message.get("hasAttachments"),
@@ -447,16 +451,10 @@ def cmd_thread(graph: Graph, args) -> dict:
     if len(args.conversations) > THREAD_LIMIT:
         raise Fail(f"at most {THREAD_LIMIT} conversations in one run")
     ids = [valid(c, ID_RE, "conversation id") for c in args.conversations]
-    me = graph.get("/me", {"$select": "mail,userPrincipalName,otherMails"})
-    mine = {
-        str(a).lower()
-        for a in (
-            me.get("mail"),
-            me.get("userPrincipalName"),
-            *(me.get("otherMails") or []),
-        )
-        if a
-    }
+    # The mailbox's own addresses only: otherMails are contact addresses, and a message from one of them
+    # is a message to answer. Outgoing mail is also recognised by the Sent Items folder.
+    me = graph.get("/me", {"$select": "mail,userPrincipalName"})
+    mine = {str(a).lower() for a in (me.get("mail"), me.get("userPrincipalName")) if a}
     sent_id = graph.get("/me/mailFolders/sentitems", {"$select": "id"}).get("id")
     threads = []
     for conversation in ids:
@@ -624,8 +622,12 @@ def cmd_show(graph: Graph, args) -> dict:
     )  # before clipping, so a link cut in half cannot leak
     return {
         **shaped,
-        "to": [p for p in map(person, message.get("toRecipients", [])[:20]) if p],
-        "cc": [p for p in map(person, message.get("ccRecipients", [])[:20]) if p],
+        "to": [
+            p for r in message.get("toRecipients", [])[:20] if (p := person(r, links))
+        ],
+        "cc": [
+            p for r in message.get("ccRecipients", [])[:20] if (p := person(r, links))
+        ],
         "sent": message.get("sentDateTime"),
         "conversation_id": message.get("conversationId"),
         "body_type": body.get("contentType"),
@@ -745,7 +747,7 @@ def shape_event(
             "subject": links.hide(event.get("subject")),
             "location": links.hide((event.get("location") or {}).get("displayName"))
             or None,
-            "organizer": person(event.get("organizer")),
+            "organizer": person(event.get("organizer"), links),
         }
     )
     if preview:
@@ -863,7 +865,7 @@ def cmd_event(graph: Graph, args) -> dict:
         **shaped,
         "attendees": [
             {
-                "name": (a.get("emailAddress") or {}).get("name"),
+                "name": links.hide((a.get("emailAddress") or {}).get("name")),
                 "address": (a.get("emailAddress") or {}).get("address"),
                 "type": a.get("type"),
                 "response": (a.get("status") or {}).get("response"),
