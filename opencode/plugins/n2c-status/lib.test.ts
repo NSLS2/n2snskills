@@ -36,6 +36,9 @@ test("an Entra token gives state, time left, roles and skills", () => {
   assert.equal(t.minutesLeft, 58)
   assert.deepEqual(t.skills.map((s) => s.skill), ["loki-logs", "neteng-flow", "mimir-metrics"])
   assert.deepEqual(t.unmapped, ["IocLogs.Read"])
+  const audit = L.describeToken("observability", jwt({ roles: ["AgentAudit.Read"], exp }), NOW, NOW)
+  assert.deepEqual(audit.unmapped, [])
+  assert.deepEqual(audit.skills.map((s) => s.skill), ["loki-logs (--target agents)", "mimir-metrics (--target agents)"])
 })
 
 test("states: soon under 15 minutes, expired at zero", () => {

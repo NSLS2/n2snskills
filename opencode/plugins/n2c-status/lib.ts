@@ -69,6 +69,7 @@ const ROLE_SKILLS: Record<string, Record<string, string[]>> = {
     "Satellite.Read": ["satellite-read"],
     "Network.Read": ["neteng-nedi"],
     "TiledLogs.Read": ["loki-logs (--target tiled)"],
+    "AgentAudit.Read": ["loki-logs (--target agents)", "mimir-metrics (--target agents)"],
   },
   epics: {
     "PV.Read": ["epics-pv-live"],
