@@ -493,11 +493,15 @@ def encoded(path: str) -> str:
 
 def follow(link: str, host: str, path: str) -> tuple[str, list[tuple[str, str]]]:
     """The path and query of a next link, which must point at the same Microsoft host and the same path."""
-    parts = urlsplit(link)
     try:
+        parts = urlsplit(link)
         port = parts.port
-    except ValueError:
-        port = -1
+    except (
+        ValueError
+    ):  # an unparsable host or port; the message below is masked, the parser's is not
+        lib.die(
+            f"refusing a next link that does not point at https://{host}: {link}", 2
+        )
     if (
         parts.scheme != "https"
         or (parts.hostname or "").lower() != host

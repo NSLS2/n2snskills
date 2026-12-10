@@ -682,6 +682,14 @@ class Masking(Base):
         self.assertEqual(sorted(cleaned.values()), ["[redacted]", "[redacted]", "c"])
         self.assertEqual(count, 4)
 
+    def test_an_unparsable_next_link_is_refused_and_masked(self):
+        link = f"https://[password=maskprobe42]{SUBP}/resourcegroups"
+        code, _, err, _ = self.cli("resource-groups", "--next", link)
+        self.assertEqual(code, 2)
+        self.assertIn("refusing a next link", err)
+        self.assertNotIn("maskprobe42", err)
+        self.assertNotIn("Traceback", err)
+
     def test_messages_of_refusals_are_masked(self):
         link = f"https://evil.example.org{SUBP}/resourcegroups?password=maskprobe42"
         code, _, err, _ = self.cli("resource-groups", "--next", link)
