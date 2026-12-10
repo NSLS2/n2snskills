@@ -119,7 +119,7 @@ TEXT_MASKS: tuple[tuple[re.Pattern[str], str], ...] = (
     ),
     # the same with a number ("pin": 1234); a count under a key that is only about tokens stays
     (
-        re.compile(r"(?i)([\"'][\w.-]*(?:" + _WORDS + r"|credential)[\"'][ \t]*:[ \t]*)-?\d[\d.]*(?![\w.])"),
+        re.compile(r"(?i)([\"'][\w.-]*(?:" + _WORDS + r"|credential)[\"'][ \t]*:[ \t]*)-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?(?![\w.])"),
         r'\1"[redacted]"',
     ),
     (
