@@ -31,10 +31,13 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from typing import TYPE_CHECKING
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "_lib"))
 import n2sn_skills as lib
+
+if TYPE_CHECKING:  # zoneinfo is loaded by zone(), only for the calendar commands
+    from zoneinfo import ZoneInfo
 
 GRAPH_BASE = "https://graph.microsoft.com/v1.0"
 LOOPBACK = re.compile(r"^http://127\.0\.0\.1:[0-9]{2,5}(/[A-Za-z0-9._/-]*)?$")
@@ -664,6 +667,8 @@ def cmd_attachments(graph: Graph, args) -> dict:
 
 # --- Calendar ------------------------------------------------------------------------------------
 def zone(name: str) -> ZoneInfo:
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
     try:
         return ZoneInfo(
             valid(
