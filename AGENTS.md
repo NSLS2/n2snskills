@@ -55,17 +55,20 @@ also update the `PIXI_VERSION` pin in the Containerfile example in
   options. No script
   validates an agent; the change advisory board reviews every change, so read
   the rules in the README before editing one. Every shared agent has only the
-  keys `description`, `mode`, `color` and `permissions`, sets `mode: subagent`
-  and no `model`, starts `execute`, `subagent` and `opencode_*` with a deny of
-  `*` (OpenCode allows any action that no rule denies) and `edit` and `shell`
+  keys `description`, `mode`, `color` and `permissions` (and `model` and `steps`
+  only with a measured reason in a frontmatter comment, as `n2sn-debugger` has),
+  sets `mode: subagent`, starts `execute`, `subagent` and `opencode_*` with a
+  deny of `*` (OpenCode allows any action that no rule denies) and `edit` and `shell`
   with a deny or an ask, has no wildcard in the shell patterns except a final
   `*` after a space, allows only exact read-only `git` and `gh` commands
   (arguments ask), follows a rule ending in `*` with denies for `>`, `<`, `$`, a
   backtick, `;`, `&` and `|`, and denies the credential locations for `read` and
-  `external_directory`. A user can change `mode` and `model` for themselves in
-  their own `opencode.json`, because the `nsls2-agents` plugin creates the
-  shared agents underneath all configuration; never publish them to
-  `/etc/opencode/agents`, which wins over everything. Keep personal paths out.
+  `external_directory`. `n2sn-debugger` is the one agent with documented
+  exceptions to the `git`, `>`, `<` and `|` rules (see its README section). A
+  user can change `mode` and `model` for themselves in their own
+  `opencode.json`, because the `nsls2-agents` plugin creates the shared agents
+  underneath all configuration; never publish them to `/etc/opencode/agents`,
+  which wins over everything. Keep personal paths out.
   Adapted work names its
   source, commit and licence in a frontmatter comment.
 - **Naming:** the directory name equals the frontmatter `name` (1-64 characters,
