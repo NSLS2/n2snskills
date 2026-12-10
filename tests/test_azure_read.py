@@ -12,6 +12,7 @@ from __future__ import annotations
 import base64
 import contextlib
 import datetime as dt
+import email.utils
 import importlib.util
 import io
 import json
@@ -524,6 +525,20 @@ class Errors(Base):
                                              (200, {"displayName": "NSLS2"}, {}))  # fmt: skip
         self.assertEqual(code, 0, err)
         self.assertEqual((len(fake.calls), self.clock.slept), (2, [3.0]))
+
+    def test_retry_after_as_an_http_date(self):
+        when = email.utils.formatdate(NOW + 5, usegmt=True)
+        code, _, err, fake = self.run_status((429, {"error": {"code": "TooMany"}}, {"retry-after": when}),
+                                             (200, {"displayName": "NSLS2"}, {}))  # fmt: skip
+        self.assertEqual(code, 0, err)
+        self.assertEqual((len(fake.calls), self.clock.slept), (2, [5.0]))
+        late = email.utils.formatdate(NOW + 60, usegmt=True)
+        code, _, _, fake = self.run_status(
+            (429, {"error": {"code": "TooMany"}}, {"retry-after": late})
+        )
+        self.assertEqual(
+            (code, len(fake.calls)), (22, 1), "a wait past the budget is not made"
+        )
 
     def test_retries_stop_within_the_budget(self):
         code, _, _err, fake = self.run_status((502, "bad gateway", {}))

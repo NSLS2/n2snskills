@@ -371,6 +371,21 @@ def build_parser() -> Parser:
 
 
 # --- Requests --------------------------------------------------------------------------------------------------
+
+
+def retry_delay(retry_after: str, now: float, attempt: int) -> float:
+    """Seconds to wait: Retry-After as seconds or as an HTTP date, else a doubling back-off."""
+    if retry_after.isdigit():
+        return float(retry_after)
+    # Imported only after a throttled answer, to keep start-up light.
+    from email.utils import parsedate_to_datetime
+
+    try:
+        return max(0.0, parsedate_to_datetime(retry_after).timestamp() - now)
+    except (TypeError, ValueError):
+        return 2.0**attempt
+
+
 class Azure:
     """Three endpoints with one request budget and one retry budget."""
 
@@ -415,7 +430,7 @@ class Azure:
                 reply, status, retry_after, error = None, -1, "", exc
             if (status not in RETRY_CODES and status > 0) or no_backend_token(reply):
                 return reply
-            delay = float(retry_after) if retry_after.isdigit() else 2.0**attempt
+            delay = retry_delay(retry_after, self.clock.now_ns() / 1e9, attempt)
             if attempt >= RETRIES or self.waited + delay > RETRY_BUDGET:
                 if reply is not None:
                     return reply
