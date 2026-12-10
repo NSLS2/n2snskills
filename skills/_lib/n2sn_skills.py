@@ -295,7 +295,7 @@ def github_token_file(environ: dict[str, str] | None = None) -> Path:
     return Path(runtime) / "nsls2" / "creds" / "github" / "token"
 
 
-def read_github_token(path: Path) -> str | None:
+def read_token_file(path: Path, pattern: re.Pattern[str]) -> str | None:
     """The token in a file, or None if there is no well-formed one there. The host rewrites the file in place, so a
     read can catch it empty: try once more."""
     for attempt in range(2):
@@ -303,11 +303,15 @@ def read_github_token(path: Path) -> str | None:
             text = "".join(path.read_text().split())
         except (OSError, UnicodeDecodeError):
             text = ""
-        if GITHUB_TOKEN_RE.match(text):
+        if pattern.match(text):
             return text
         if attempt == 0:
             time.sleep(0.2)
     return None
+
+
+def read_github_token(path: Path) -> str | None:
+    return read_token_file(path, GITHUB_TOKEN_RE)
 
 
 def github_env(
@@ -336,7 +340,8 @@ def github_env(
         token = read_github_token(path)
         if token is None:
             raise GitHubTokenError(
-                f"no GitHub token in {path} ({why}). On the host run: github-token login; start the sandbox with "
+                f"no GitHub token in {path} ({why}). Connect GitHub on the NSLS-II Assistant's Connections page "
+                "(/_assistant/connections), or on the host run: github-token login; start the sandbox with "
                 "--n2c-token github"
             )
         child["GH_TOKEN"] = token
@@ -371,6 +376,46 @@ def github_env(
     ):
         return from_file("sandbox default")
     return child, "gh's own login"
+
+
+# --- Slack token -------------------------------------------------------------------------------------------------
+# A Slack user token, not a JWT: xoxp-... or, with token rotation, xoxe.xoxp-...
+SLACK_TOKEN_RE = re.compile(r"^(xoxe\.)?xoxp-[A-Za-z0-9-]{10,400}$")
+
+
+def slack_token_file(environ: dict[str, str] | None = None) -> Path:
+    """Where the NSLS-II Assistant's Slack connection keeps the user's Slack token that a sandbox mounts."""
+    environ = os.environ if environ is None else environ
+    creds = environ.get("N2SN_CREDS_DIR")
+    if creds:
+        return Path(creds) / "slack" / "token"
+    runtime = environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    return Path(runtime) / "nsls2" / "creds" / "slack" / "token"
+
+
+def read_slack_token(path: Path) -> str | None:
+    return read_token_file(path, SLACK_TOKEN_RE)
+
+
+# --- Microsoft 365 token -----------------------------------------------------------------------------------------
+# A Microsoft Graph access token: a JWT (header.payload.signature, the header starting with eyJ).
+M365_TOKEN_RE = re.compile(
+    r"^eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}$"
+)
+
+
+def m365_token_file(environ: dict[str, str] | None = None) -> Path:
+    """Where the NSLS-II Assistant's Microsoft 365 connection keeps the user's Graph token that a sandbox mounts."""
+    environ = os.environ if environ is None else environ
+    creds = environ.get("N2SN_CREDS_DIR")
+    if creds:
+        return Path(creds) / "m365" / "token"
+    runtime = environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    return Path(runtime) / "nsls2" / "creds" / "m365" / "token"
+
+
+def read_m365_token(path: Path) -> str | None:
+    return read_token_file(path, M365_TOKEN_RE)
 
 
 # --- HTTP ------------------------------------------------------------------------------------------------------

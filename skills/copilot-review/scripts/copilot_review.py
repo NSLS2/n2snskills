@@ -144,7 +144,8 @@ def print_token_suffixes(file=None, environ=os.environ) -> None:
         print(file=file)
         print(
             "  Export GH_TOKEN_<SUFFIX> in your shell, start the sandbox with a GitHub token"
-            " (--github-tokens or --n2c-token github), or run: gh auth login",
+            " (--github-tokens or --n2c-token github), connect GitHub on the NSLS-II Assistant's"
+            " Connections page (/_assistant/connections), or run: gh auth login",
             file=file,
         )
 

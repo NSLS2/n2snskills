@@ -28,8 +28,9 @@ it into the code.
 - In the OpenCode agent sandbox `gh` is **not** logged in; never run
   `gh auth login` there. The user starts the sandbox with the read-only GitHub
   App token (`--n2c-token github`, the default for these scripts inside a
-  sandbox) or their read-only `GH_TOKEN_<SUFFIX>` variables. See the `github-pat`
-  skill if it is installed.
+  sandbox; in the NSLS-II Assistant the user connects GitHub on its Connections
+  page instead) or their read-only `GH_TOKEN_<SUFFIX>` variables. See the
+  `github-pat` skill if it is installed.
 
 Run the scripts from the skill's base directory (shown when the skill loads):
 

@@ -11,7 +11,7 @@ in. There are two kinds, and the scripts use either:
 
 | Token | How it gets there | Reads |
 | --- | --- | --- |
-| **GitHub App token** (NSLS2 N2C Reader) | The user signs in once on the host with `github-token login`; the helper keeps an 8 hour token in a file that the sandbox mounts read-only (`--n2c-token github`) | Pull requests, Actions runs and logs, **check runs** (`gh pr checks`), commit statuses, code scanning alerts, contents and issues, in the accounts where the App is installed and that the user can read |
+| **GitHub App token** (NSLS2 N2C Reader) | In a workstation sandbox: the user signs in once on the host with `github-token login`; the helper keeps an 8 hour token in a file that the sandbox mounts read-only (`--n2c-token github`). In the NSLS-II Assistant: the user connects GitHub once on its Connections page (`/_assistant/connections`), and the assistant writes and renews the same file | Pull requests, Actions runs and logs, **check runs** (`gh pr checks`), commit statuses, code scanning alerts, contents and issues, in the accounts where the App is installed and that the user can read |
 | **Fine-grained personal access token** | `GH_TOKEN_<SUFFIX>` environment variables (for `bwopencode`, with `--github-tokens`) | What the token was granted. **Not check runs**: see "CI with a personal access token" |
 
 Both are read-only. Prefer the App token when it is mounted: it needs no
@@ -71,10 +71,12 @@ still be mounted, so try it before saying anything else.
 
 If neither kind of token exists, the sandbox was started without them. Before
 saying so, check both: `scripts/gh_pr_status.py --list-tokens`, and that the App
-token file exists. Then say what you tried and what came back, and ask the user
-to restart the sandbox with `--n2c-token github` or `--github-tokens`.
-Public repositories still answer anonymous GET requests (see "gh api
-pitfalls").
+token file exists. Then say what you tried and what came back. In the
+assistant, ask the user to connect GitHub on its Connections page
+(`/_assistant/connections`); on a workstation, ask them to run
+`github-token login` on the host and restart the sandbox with
+`--n2c-token github` or `--github-tokens`. Public repositories still answer
+anonymous GET requests (see "gh api pitfalls").
 
 ## What the tokens may do
 

@@ -326,6 +326,7 @@ class GitHubToken(unittest.TestCase):
             with self.assertRaises(lib.GitHubTokenError) as ctx:
                 lib.github_env("app", environ=self.env)
             self.assertIn("github-token login", str(ctx.exception))
+            self.assertIn("Connections page", str(ctx.exception))
 
     def test_a_missing_file_costs_no_wait_in_a_sandbox(self):
         self.file.unlink()
@@ -348,6 +349,91 @@ class GitHubToken(unittest.TestCase):
         env = {"XDG_RUNTIME_DIR": "/run/user/1000"}
         self.assertEqual(
             lib.github_token_file(env), Path("/run/user/1000/nsls2/creds/github/token")
+        )
+
+
+class SlackToken(unittest.TestCase):
+    """slack_token_file and read_slack_token: a Slack user token is not a JWT."""
+
+    # Built at run time so that no line of this file looks like a Slack token to gitleaks.
+    TOKEN = "xoxe." + "xoxp-1-ACCESSTOKEN0001"
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.file = Path(tmp.name) / "token"
+        patcher = mock.patch.object(lib.time, "sleep", lambda s: None)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_a_rotating_and_an_old_style_token_are_accepted(self):
+        for text in (
+            self.TOKEN,
+            "xoxp-" + "1111111111-2222222222-aaaaaaaa",
+            self.TOKEN + "\n",
+        ):
+            self.file.write_text(text)
+            self.assertEqual(lib.read_slack_token(self.file), text.strip())
+
+    def test_anything_else_is_not_a_token(self):
+        for text in (
+            "",
+            "not a token",
+            "xoxe.xoxp-",
+            "xoxb-" + "1-2-abcdefghij",
+            "a.b.c",
+        ):
+            self.file.write_text(text)
+            self.assertIsNone(lib.read_slack_token(self.file), text)
+        self.file.unlink()
+        self.assertIsNone(lib.read_slack_token(self.file))
+
+    def test_a_file_caught_empty_while_it_is_rewritten_is_read_again(self):
+        reads = iter(["", self.TOKEN])
+        with mock.patch.object(Path, "read_text", lambda self_: next(reads)):
+            self.assertEqual(lib.read_slack_token(self.file), self.TOKEN)
+
+    def test_file_path(self):
+        self.assertEqual(
+            lib.slack_token_file({"N2SN_CREDS_DIR": "/c"}), Path("/c/slack/token")
+        )
+        self.assertEqual(
+            lib.slack_token_file({"XDG_RUNTIME_DIR": "/run/user/1000"}),
+            Path("/run/user/1000/nsls2/creds/slack/token"),
+        )
+
+
+class M365Token(unittest.TestCase):
+    """m365_token_file and read_m365_token: a Microsoft Graph access token is a JWT."""
+
+    TOKEN = "eyJ" + "hbGciOiJub25lIn0.eyJzY3AiOiJNYWlsLlJlYWQifQ.c2lnbmF0dXJl"
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.file = Path(tmp.name) / "token"
+        patcher = mock.patch.object(lib.time, "sleep", lambda s: None)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_a_jwt_is_accepted(self):
+        self.file.write_text(self.TOKEN + "\n")
+        self.assertEqual(lib.read_m365_token(self.file), self.TOKEN)
+
+    def test_anything_else_is_not_a_token(self):
+        for text in ("", "not a token", "a.b.c", "xoxp-" + "1111111111-2222222222"):
+            self.file.write_text(text)
+            self.assertIsNone(lib.read_m365_token(self.file), text)
+        self.file.unlink()
+        self.assertIsNone(lib.read_m365_token(self.file))
+
+    def test_file_path(self):
+        self.assertEqual(
+            lib.m365_token_file({"N2SN_CREDS_DIR": "/c"}), Path("/c/m365/token")
+        )
+        self.assertEqual(
+            lib.m365_token_file({"XDG_RUNTIME_DIR": "/run/user/1000"}),
+            Path("/run/user/1000/nsls2/creds/m365/token"),
         )
 
 
