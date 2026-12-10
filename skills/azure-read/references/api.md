@@ -68,7 +68,8 @@ Not published, on purpose:
 ARM lists return `value` and `nextLink`; Graph returns `value` and
 `@odata.nextLink`. The links point at `management.azure.com` or
 `graph.microsoft.com`. The script accepts a link only if it is https, has that
-host with no port or user, and has the same path as the request it continues.
+host with no user and no port other than 443, and has the same path as the
+request it continues.
 It then sends only the path and query to the gateway, where the allow list is
 checked again. A command follows up to `--max-pages` links (default 5, at most
 20) and prints the rest as `next`. `--next LINK` continues from there, on the
@@ -186,3 +187,10 @@ date, the command and what differed when something changes):
   error comes back as 400 with `SyntaxError` and `SYN0002` in the inner errors.
   The protected table `ApiManagementGatewayLlmLog` gives 0 rows, not an error.
 - A `POST` to the Log Analytics route gets 405 from HAProxy.
+
+10 December 2026:
+
+- API Management lists (`get .../Microsoft.ApiManagement/service/NAME/subscriptions`)
+  return a `nextLink` with the default port written out
+  (`https://management.azure.com:443/...`). The script refused it until it
+  accepted port 443.

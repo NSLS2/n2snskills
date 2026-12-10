@@ -520,7 +520,8 @@ def follow(link: str, host: str, path: str) -> tuple[str, list[tuple[str, str]]]
     if (
         parts.scheme != "https"
         or (parts.hostname or "").lower() != host
-        or port
+        # API Management writes the default port into its links
+        or port not in (None, 443)
         or parts.username
     ):
         lib.die(

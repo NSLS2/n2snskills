@@ -343,6 +343,26 @@ class Paging(Base):
         self.assertEqual(len(fake.calls), 1)
         self.assertIn("refusing a next link", err)
 
+    def test_next_link_with_the_default_port_is_followed(self):
+        code, out, err, fake = self.cli(
+            "resource-groups", answers=self.answers("management.azure.com:443")
+        )
+        self.assertEqual(code, 0, err)
+        self.assertEqual(
+            [i["name"] for i in json.loads(out)["items"]], ["rg-one", "rg-two"]
+        )
+        host, path, params = fake.request(1)
+        self.assertEqual((host, path), (ARM, self.PATH))
+        self.assertIn(("$skiptoken", "abc"), params)
+
+    def test_next_link_with_another_port_is_refused(self):
+        code, _, err, fake = self.cli(
+            "resource-groups", answers=self.answers("management.azure.com:8443")
+        )
+        self.assertEqual(code, 2)
+        self.assertEqual(len(fake.calls), 1)
+        self.assertIn("refusing a next link", err)
+
     def test_next_link_with_a_malformed_port_is_refused(self):
         link = f"https://management.azure.com:password=maskprobe42{self.PATH}"
         code, _, err, fake = self.cli("resource-groups", "--next", link)
