@@ -265,6 +265,44 @@ class PixiVersionAuditTests(unittest.TestCase):
         for dash in (True, False):
             self.assertEqual(self.audit(self.setup_pixi(block, dash=dash)), [], dash)
 
+    def audit_steps(self, text):
+        return self.audit({".github/workflows/ci.yml": text})
+
+    SETUP = f"uses: prefix-dev/setup-pixi@{'a' * 40}"
+
+    def test_the_key_order_of_a_step_does_not_matter(self):
+        pinned = "with:\n      pixi-version: v1.2.3\n"
+        layouts = {
+            "uses first": f"  - name: s\n    {self.SETUP}\n    {pinned}",
+            "with first": f"  - name: s\n    {pinned}    {self.SETUP}\n",
+            "dash with": f"  - {pinned}    {self.SETUP}\n",
+            "with, uses, then keys": f"  - name: s\n    {pinned}    {self.SETUP}\n    id: x\n",
+            "comment and blank lines": f"  - name: s\n    # prod\n\n    {pinned}\n    {self.SETUP}\n",
+        }
+        for name, step in layouts.items():
+            self.assertEqual(self.audit_steps(f"steps:\n{step}"), [], name)
+
+    def test_a_pixi_version_of_a_neighbouring_step_does_not_count(self):
+        other = "  - uses: x/y@v1\n    with:\n      pixi-version: v1.2.3\n"
+        mine = f"  - name: s\n    {self.SETUP}\n"
+        for name, text in {
+            "above": f"steps:\n{other}{mine}",
+            "below": f"steps:\n{mine}{other}",
+            "with first, unpinned": f"steps:\n  - with:\n      cache: false\n    {self.SETUP}\n",
+        }.items():
+            problems = self.audit_steps(text)
+            self.assertEqual(len(problems), 1, name)
+            self.assertIn("has no pixi-version", problems[0], name)
+
+    def test_only_the_unpinned_step_is_reported_when_layouts_are_mixed(self):
+        text = (
+            f"steps:\n  - with:\n      pixi-version: v1.2.3\n    {self.SETUP}\n"
+            f"  - {self.SETUP}\n"
+        )
+        problems = self.audit_steps(text)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("ci.yml:5", problems[0])
+
     def test_each_unpinned_setup_pixi_step_is_reported_once(self):
         step = f"      - uses: prefix-dev/setup-pixi@{'a' * 40}\n"
         files = {".github/workflows/ci.yml": "steps:\n" + step + step}

@@ -68,9 +68,15 @@ COMMENT_RE = re.compile(r"(^|\s)#.*$")
 TEMPLATE_RE = re.compile(
     r"\{\{.*?\}\}|\{%.*?%\}"
 )  # GitHub/Jinja expressions: !cancelled(), not x
-TAG_RE = re.compile(
-    r"(?:^|[\s\[{,:])(!<[^>\s]+>|!!?[A-Za-z][A-Za-z0-9_./:-]*)"
-)  # shorthand (!vault, !!python/x) or verbatim (!<tag:example.org,2026:x>)
+# A tag is a node property: it comes where a node starts (after the indent and any
+# "- " or "? ", after "key: ", after an anchor or another property, or in a flow
+# collection after "[", "{", "," or ": "), never inside plain text such as
+# `message: This is !important`.
+PROPERTY_RE = re.compile(
+    r"\s*(?:&\S+|(!<[^>\s]+>|!!?[A-Za-z][A-Za-z0-9_./:-]*))"
+)  # an anchor, or a tag: shorthand (!vault, !!python/x) or verbatim (!<tag:example.org,2026:x>)
+SEQUENCE_PREFIX_RE = re.compile(r"\s*(?:[-?]\s+)*")
+IMPLICIT_KEY_RE = re.compile(r"[^\s#&!\[{][^#]*?:(?=\s|$)\s*")
 YAML_CORE_PREFIX = "tag:yaml.org,2002:"
 JS_TEST_RE = re.compile(
     r"\.(test|spec)\.[cm]?[jt]sx?$|(^|/)__tests__/.*\.[cm]?[jt]sx?$"
@@ -109,6 +115,42 @@ def directory(rel):
     return os.path.dirname(rel) or "."
 
 
+def node_properties(code, pos):
+    """(tags, position after them) for the anchors and tags that start at pos."""
+    tags = []
+    while match := PROPERTY_RE.match(code, pos):
+        if match.group(1):
+            tags.append(match.group(1))
+        pos = match.end()
+    return tags, pos
+
+
+def line_tags(code):
+    """The tags of one line of YAML (quotes, comments and expressions already removed)."""
+    pos = SEQUENCE_PREFIX_RE.match(code).end()
+    tags, pos = node_properties(code, pos)
+    key = IMPLICIT_KEY_RE.match(code, pos)
+    if key:
+        found, pos = node_properties(code, key.end())
+        tags += found
+    # a flow collection: its nodes start after "[", "{", "," and ": "
+    if not code[pos:].lstrip().startswith(("[", "{")):
+        return tags
+    depth = 0
+    for i in range(pos, len(code)):
+        char = code[i]
+        if char in "[{":
+            depth += 1
+        elif char in "]}":
+            depth = max(0, depth - 1)
+        if depth and (
+            char in "[{," or (char == ":" and code[i + 1 : i + 2] in ("", " ", "\t"))
+        ):
+            found, _ = node_properties(code, i + 1)
+            tags += found
+    return tags
+
+
 def yaml_custom_tags(text):
     """Return the set of non-core YAML tags (!vault, !!python/object, ...) in text."""
     tags = set()
@@ -122,8 +164,7 @@ def yaml_custom_tags(text):
                 continue
             block_indent = None
         code = COMMENT_RE.sub("", TEMPLATE_RE.sub("", QUOTED_RE.sub('""', line)))
-        for match in TAG_RE.finditer(code):
-            tag = match.group(1)
+        for tag in line_tags(code):
             if tag.startswith("!!") and tag[2:] in CORE_TAGS:
                 continue
             if tag.startswith("!<") and (

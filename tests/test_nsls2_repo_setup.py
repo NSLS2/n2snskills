@@ -81,6 +81,39 @@ class YamlTagTests(unittest.TestCase):
         )
         self.assertEqual(detect.yaml_custom_tags(text), set())
 
+    def test_exclamation_marks_in_plain_text_are_not_tags(self):
+        for text in (
+            "message: This is !important\n",
+            "run: echo !vault\n",
+            "note: wow, !x\n",
+            "run: echo [!x]\n",
+            "- echo hi !vault\n",
+            "key: http://host/!path\n",
+            "a: b !c: d\n",
+            'a: "!quoted"\n',
+            "if: ${{ !cancelled() }}\n",
+        ):
+            self.assertEqual(detect.yaml_custom_tags(text), set(), text)
+
+    def test_tags_are_found_where_a_yaml_node_starts(self):
+        for text, expected in {
+            "password: !vault |\n  $A\n": {"!vault"},
+            "- !unsafe x\n": {"!unsafe"},
+            "- - !x y\n": {"!x"},
+            "? !k key\n": {"!k"},
+            "!top x\n": {"!top"},
+            "!vault key: v\n": {"!vault"},
+            "a: &ref !vault x\n": {"!vault"},
+            "a: !vault &ref x\n": {"!vault"},
+            "a: !reference [x, y]\n": {"!reference"},
+            "a: [x, !vault y]\n": {"!vault"},
+            "a: {k: !vault v}\n": {"!vault"},
+            "a: [[!deep x], y]\n": {"!deep"},
+            "if: !cancelled()\n": {"!cancelled"},
+            "a: !!str x\n": set(),
+        }.items():
+            self.assertEqual(detect.yaml_custom_tags(text), expected, text)
+
     def test_verbatim_tags_are_custom_unless_they_are_core(self):
         custom = "!<tag:example.org,2026:custom>"
         self.assertEqual(detect.yaml_custom_tags(f"v: {custom} text\n"), {custom})
@@ -237,6 +270,16 @@ class ScanTests(unittest.TestCase):
         self.assertEqual(facts["test-runner"], ["jest"])
         self.assertEqual(facts["linters"], ["eslint", "husky"])
         self.assertEqual(facts["lockfile"], "package-lock.json")
+
+    def test_a_text_with_exclamation_marks_does_not_switch_on_unsafe_yaml(self):
+        result = self.scan(
+            {
+                ".github/workflows/x.yml": "jobs:\n  a:\n    steps:\n      - run: echo !important\n",
+                "config.yml": "message: This is !important\n",
+            }
+        )
+        self.assertFalse(result["check-yaml-unsafe"])
+        self.assertEqual(result["yaml-custom-tags"], {})
 
     def test_a_js_test_runner_without_test_files_gets_no_job_but_an_offer(self):
         package = {

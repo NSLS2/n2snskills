@@ -199,6 +199,43 @@ def manifest_requirement(path):
     return spec, line
 
 
+def indent_of(line):
+    return len(line) - len(line.lstrip())
+
+
+def step_lines(lines, index, uses):
+    """The lines of the step whose `uses:` line is lines[index], whatever the order
+    of its keys: from the step's first line (the `- ` line above `uses:` when `with:`
+    or `name:` come first) to the line before the next one that is less indented.
+    `uses` is the SETUP_PIXI_RE match of that line."""
+    column = len(uses.group(1)) + len(
+        uses.group(2) or ""
+    )  # where the step's keys start
+    start = index
+    if uses.group(2) is None:  # `uses:` is not on the `- ` line: look up for it
+        for i in range(index - 1, -1, -1):
+            line = lines[i]
+            if not line.strip() or line.lstrip().startswith("#"):
+                continue
+            if indent_of(line) >= column:
+                start = i
+                continue
+            if line.lstrip().startswith("-"):
+                start = i  # the step's first key shares this line with its dash
+            break
+    end = index + 1
+    while end < len(lines):
+        line = lines[end]
+        if (
+            line.strip()
+            and not line.lstrip().startswith("#")
+            and indent_of(line) < column
+        ):
+            break
+        end += 1
+    return lines[start:end]
+
+
 def pixi_version_problems(where, lines, production):
     """The pixi-version lines that are not the production version (an empty value
     counts: setup-pixi then installs the latest pixi), and the setup-pixi steps
@@ -223,17 +260,8 @@ def pixi_version_problems(where, lines, production):
         step = SETUP_PIXI_RE.match(line)
         if step is None:
             continue
-        column = len(step.group(1)) + len(
-            step.group(2) or ""
-        )  # where the step's keys start
-        block = []
-        for later in lines[number:]:
-            if not later.strip() or later.lstrip().startswith("#"):
-                continue
-            if len(later) - len(later.lstrip()) < column:
-                break
-            block.append(later)
-        if not any(PIXI_VERSION_RE.match(later) for later in block):
+        step_text = step_lines(lines, number - 1, step)
+        if not any(PIXI_VERSION_RE.match(later) for later in step_text):
             problems.append(
                 f"{where}:{number}: this setup-pixi step has no pixi-version (it installs"
                 f" the latest pixi); set it to {production}"
