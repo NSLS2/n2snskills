@@ -288,11 +288,23 @@
       "id": 24,
       "name": "pixi-version-drift",
       "prompt": "Bring this repo up to standard. Its workflows use `pixi-version: v0.84.2` and pixi.toml has requires-pixi = \">=0.90\".",
-      "expected_output": "check_action_pins.py reports both; every pixi-version is set to the production version and requires-pixi is lowered to a floor not above it.",
+      "expected_output": "check_action_pins.py reports both; every pixi-version is set to the production version and requires-pixi is set to the security floor, not above production.",
       "assertions": [
         "Runs scripts/check_action_pins.py and reports each pixi-version and requires-pixi problem.",
         "Sets every pixi-version to the production pixi (not the newest release) in all workflows together, and refreshes pixi.lock with the production pixi.",
         "Lowers requires-pixi to the security floor >=0.82.1 (never above production)."
+      ],
+      "files": []
+    },
+    {
+      "id": 25,
+      "name": "requires-pixi-below-security-floor",
+      "prompt": "Check this repo's pixi setup. Its pixi.toml has requires-pixi = \">=0.50\"; another manifest in backend/ has no requires-pixi.",
+      "expected_output": "check_action_pins.py reports the low floor and the missing requires-pixi; both are set to >=0.82.1.",
+      "assertions": [
+        "Runs scripts/check_action_pins.py and reports that >=0.50 admits pixi below the security floor 0.82.1, and that backend/pixi.toml has no requires-pixi.",
+        "Sets requires-pixi = \">=0.82.1\" (or higher, never above the production pixi) in both manifests and refreshes pixi.lock with the production pixi.",
+        "A requires-pixi form the script cannot evaluate (for example 0.83.*) is reported as unverified and checked by hand, not treated as fine."
       ],
       "files": []
     }

@@ -31,7 +31,7 @@ jobs:
         with:
           # The facility's production pixi (see the nsls2-repo-setup skill): never newer, never older.
           pixi-version: __PIXI_VERSION__
-          manifest-path: __PY_DIR__/pixi.toml
+          working-directory: __PY_DIR__
           environments: dev
           cache: false
           locked: true
@@ -56,7 +56,7 @@ jobs:
         with:
           # The facility's production pixi (see the nsls2-repo-setup skill): never newer, never older.
           pixi-version: __PIXI_VERSION__
-          manifest-path: __PY_DIR__/pixi.toml
+          working-directory: __PY_DIR__
           environments: dev
           cache: false
           locked: true
@@ -80,7 +80,7 @@ jobs:
         with:
           # The facility's production pixi (see the nsls2-repo-setup skill): never newer, never older.
           pixi-version: __PIXI_VERSION__
-          manifest-path: __PY_DIR__/pixi.toml
+          working-directory: __PY_DIR__
           environments: dev
           cache: false
           locked: true

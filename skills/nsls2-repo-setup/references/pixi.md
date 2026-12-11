@@ -54,6 +54,19 @@ Fix:
 4. Run `pixi install -e dev` and commit `pixi.toml`, `pixi.lock`,
    `.gitignore` and `.gitattributes` together.
 
+## Every manifest needs `requires-pixi`
+
+Pixi before 0.82.1 has known vulnerabilities. Every pixi manifest must set
+`requires-pixi` to a lower bound of at least `0.82.1` (the templates use
+`>=0.82.1`), and the production pixi must satisfy it.
+`scripts/check_action_pins.py` checks all of this offline: a missing
+`requires-pixi`, a lower bound under the floor, no lower bound at all, and a
+production pixi that is itself below the floor are reported. It evaluates `>=`,
+`>`, `==`, `~=`, `<`, `<=` and `!=` joined by commas; any other form (`0.83.*`,
+`|`) is reported as unverified and exits 2, so check it by hand. The floor is
+`SECURITY_FLOOR` in that script: raise it only for a pixi security fix, and
+keep the templates and this page in step.
+
 ## The pixi version is the production version
 
 The `pixi-version:` of every workflow is the pixi NSLS-II runs in production:

@@ -8,9 +8,14 @@
 Usage: check_action_pins.py [--pixi-version vX.Y.Z] [REPO_DIR]   (default: .)
 
 1. Every ``pixi-version:`` in .github/workflows and .github/actions must be
-   exactly the pixi NSLS-II runs in production (never newer, never older), and
-   no ``requires-pixi`` floor in a pixi.toml or pyproject.toml may be above it.
-   The production version comes from production_pixi.py (/usr/bin/pixi, then
+   exactly the pixi NSLS-II runs in production (never newer, never older).
+   Every pixi manifest (a pixi.toml, or a pyproject.toml with [tool.pixi]) must
+   have a ``requires-pixi`` that excludes every pixi below the security floor
+   (``SECURITY_FLOOR``, known vulnerabilities in older releases) and allows
+   the production pixi. The operators >=, >, ==, ~=, <, <= and != are
+   evaluated, joined by commas; any other form is reported as unverified.
+   The production pixi itself must not be below the floor. The production
+   version comes from production_pixi.py (/usr/bin/pixi, then
    NSLS2_PIXI_VERSION, then the site file) or ``--pixi-version``.
    This check is offline.
 2. Every ``uses: owner/repo@<40-hex SHA>  # vX.Y.Z`` is looked up on GitHub: the
@@ -19,14 +24,15 @@ Usage: check_action_pins.py [--pixi-version vX.Y.Z] [REPO_DIR]   (default: .)
    hand``) are skipped. Queries api.github.com (GH_TOKEN is used if set).
 
 Read-only; writes nothing. Exit status: 0 everything matches, 1 a mismatch was
-found, 2 a lookup failed (fail closed: an unverified pin is never reported as
-fine). Uses only the standard library.
+found, 2 a lookup failed or something could not be verified (fail closed: an
+unverified pin or requirement is never reported as fine). Uses only the standard library.
 """
 
 import json
 import os
 import re
 import sys
+import tomllib
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -39,8 +45,12 @@ USES_RE = re.compile(
 )
 VERSION_RE = re.compile(r"^v?[0-9]+(\.[0-9]+)*$")
 PIXI_VERSION_RE = re.compile(r"^\s*pixi-version:\s*['\"]?([^\s'\"#]+)['\"]?")
-REQUIRES_RE = re.compile(r"^\s*requires-pixi\s*=\s*['\"]([^'\"]*)['\"]")
-FLOOR_RE = re.compile(r">=\s*([0-9]+(?:\.[0-9]+)*)")
+REQUIRES_LINE_RE = re.compile(r"^\s*requires-pixi\s*=")
+TERM_RE = re.compile(r"(>=|<=|==|!=|~=|>|<)\s*([0-9]+(?:\.[0-9]+)*)")
+# The first pixi release without the known vulnerabilities (the emSign CA
+# incident). Raise it only for a pixi security fix, and keep the templates and
+# references/pixi.md in step.
+SECURITY_FLOOR = "0.82.1"
 PRODUCTION_RE = re.compile(r"^v[0-9]+\.[0-9]+\.[0-9]+$")
 SKIP_DIRS = {".git", ".pixi", ".tools", "node_modules", ".venv"}
 
@@ -88,9 +98,98 @@ def version_tuple(text):
     return tuple(int(part) for part in text.lstrip("v").split("."))
 
 
-def check_pixi(root, production):
-    """Return the pixi-version and requires-pixi problems under root."""
+def compare(a, b):
+    """-1, 0 or 1; versions of different length are padded with zeros (0.83 == 0.83.0)."""
+    size = max(len(a), len(b))
+    a, b = a + (0,) * (size - len(a)), b + (0,) * (size - len(b))
+    return (a > b) - (a < b)
+
+
+def parse_spec(spec):
+    """[(operator, version tuple)] for a comma-separated requirement, or None if
+    any part is a form this check does not evaluate (wildcards, `|`, a bare version)."""
+    terms = []
+    for part in spec.split(","):
+        match = TERM_RE.fullmatch(part.strip())
+        if match is None:
+            return None
+        version = version_tuple(match.group(2))
+        if match.group(1) == "~=" and len(version) < 2:
+            return None
+        terms.append((match.group(1), version))
+    return terms
+
+
+def satisfies(version, terms):
+    for operator, ref in terms:
+        order = compare(version, ref)
+        if operator == "~=":  # >= ref, and the same release up to the last part
+            size = len(ref) - 1
+            ok = order >= 0 and compare(version[:size], ref[:size]) == 0
+        else:
+            ok = {
+                ">=": order >= 0,
+                ">": order > 0,
+                "<=": order <= 0,
+                "<": order < 0,
+                "==": order == 0,
+                "!=": order != 0,
+            }[operator]
+        if not ok:
+            return False
+    return True
+
+
+def lower_bound(terms):
+    """The version every allowed pixi is at or above, or None if the spec has no lower bound."""
+    bounds = [v for op, v in terms if op in (">=", ">", "==", "~=")]
+    if not bounds:
+        return None
+    best = bounds[0]
+    for bound in bounds[1:]:
+        if compare(bound, best) > 0:
+            best = bound
+    return best
+
+
+def manifest_requirement(path):
+    """(spec, line number) of the requires-pixi of a pixi manifest; spec is None when
+    there is none, and the file is skipped (None) when it is not a pixi manifest."""
+    text = path.read_text(encoding="utf-8", errors="replace")
+    try:
+        data = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as exc:
+        raise ValueError(f"{path}: not valid TOML ({exc})") from exc
+    if path.name == "pyproject.toml":
+        table = data.get("tool", {}).get("pixi")
+        if not isinstance(table, dict):
+            return None
+    else:
+        table = data
+    workspace = table.get("workspace") or table.get("project") or {}
+    spec = workspace.get("requires-pixi") if isinstance(workspace, dict) else None
+    line = next(
+        (
+            n
+            for n, text_line in enumerate(text.splitlines(), 1)
+            if REQUIRES_LINE_RE.match(text_line)
+        ),
+        1,
+    )
+    return spec, line
+
+
+def check_pixi(root, production, unverified=None):
+    """Return the pixi-version and requires-pixi problems under root. Requirements
+    this check cannot evaluate are added to `unverified` (a list) when it is given."""
     problems = []
+    unverified = [] if unverified is None else unverified
+    floor = version_tuple(SECURITY_FLOOR)
+    if compare(version_tuple(production), floor) < 0:
+        problems.append(
+            f"the production pixi {production} is below the security floor v{SECURITY_FLOOR}:"
+            " do not pin CI to it; ask the maintainers to update the production pixi"
+        )
     workflows = sorted(root.glob(".github/workflows/*.y*ml")) + sorted(
         root.glob(".github/actions/**/action.y*ml")
     )
@@ -109,15 +208,45 @@ def check_pixi(root, production):
             if name not in ("pixi.toml", "pyproject.toml"):
                 continue
             path = Path(dirpath) / name
-            text = path.read_text(encoding="utf-8", errors="replace")
-            for number, line in enumerate(text.splitlines(), 1):
-                match = REQUIRES_RE.match(line)
-                floor = FLOOR_RE.search(match.group(1)) if match else None
-                if floor and version_tuple(floor.group(1)) > version_tuple(production):
-                    problems.append(
-                        f"{path.relative_to(root)}:{number}: requires-pixi {match.group(1)} is above"
-                        f" the production pixi {production}"
-                    )
+            where = str(path.relative_to(root))
+            try:
+                found = manifest_requirement(path)
+            except ValueError as exc:
+                unverified.append(str(exc).replace(str(path), where))
+                continue
+            if found is None:
+                continue
+            spec, line = found
+            advice = f'use ">={SECURITY_FLOOR}" or higher'
+            if spec is None:
+                problems.append(
+                    f'{where}: no requires-pixi; add requires-pixi = ">={SECURITY_FLOOR}"'
+                    " (the security floor)"
+                )
+                continue
+            terms = parse_spec(spec) if isinstance(spec, str) else None
+            if terms is None:
+                unverified.append(
+                    f'{where}:{line}: requires-pixi "{spec}" is not a form this check evaluates'
+                    " (>=, >, ==, ~=, <, <= and != joined by commas are); check it by hand"
+                )
+                continue
+            bound = lower_bound(terms)
+            if bound is None:
+                problems.append(
+                    f'{where}:{line}: requires-pixi "{spec}" has no lower bound, so it admits'
+                    f" pixi below the security floor {SECURITY_FLOOR}; {advice}"
+                )
+            elif compare(bound, floor) < 0:
+                problems.append(
+                    f'{where}:{line}: requires-pixi "{spec}" admits pixi below the security'
+                    f" floor {SECURITY_FLOOR}; {advice}"
+                )
+            if not satisfies(version_tuple(production), terms):
+                problems.append(
+                    f'{where}:{line}: requires-pixi "{spec}" does not allow the production'
+                    f" pixi {production}"
+                )
     return problems
 
 
@@ -183,9 +312,10 @@ def main(argv):
     if not root.is_dir():
         print(f"check_action_pins.py: not a directory: {root}", file=sys.stderr)
         return 2
+    unverified = []
     try:
         production = production_pixi(override)
-        problems = check_pixi(root, production)
+        problems = check_pixi(root, production, unverified)
         mismatches, checked = check(root)
     except (urllib.error.URLError, TimeoutError, KeyError, ValueError) as exc:
         print(f"check_action_pins.py: lookup failed: {exc}", file=sys.stderr)
@@ -193,12 +323,16 @@ def main(argv):
     problems += mismatches
     for line in problems:
         print(line)
+    for line in unverified:
+        print(f"unverified: {line}")
     print(
         f"production pixi {production}; checked {checked} pinned action(s);"
-        f" {len(problems)} problem(s)",
+        f" {len(problems)} problem(s), {len(unverified)} unverified",
         file=sys.stderr,
     )
-    return 1 if problems else 0
+    if problems:
+        return 1
+    return 2 if unverified else 0
 
 
 if __name__ == "__main__":

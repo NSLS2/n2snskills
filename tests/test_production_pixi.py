@@ -200,16 +200,20 @@ class ProductionPixiTests(unittest.TestCase):
 
 
 class PixiVersionAuditTests(unittest.TestCase):
-    def audit(self, files, production="v1.2.3"):
+    def audit(self, files, production="v1.2.3", unverified=None):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
             write(root, files)
-            return pins.check_pixi(root, production)
+            return pins.check_pixi(root, production, unverified)
 
     def workflow(self, version):
         return {
             ".github/workflows/x.yml": f"      - uses: x\n        with:\n          pixi-version: {version}\n"
         }
+
+    @staticmethod
+    def manifest(spec, name="pixi.toml"):
+        return {name: f'[workspace]\nrequires-pixi = "{spec}"\n'}
 
     def test_matching_version_passes(self):
         self.assertEqual(self.audit(self.workflow("v1.2.3")), [])
@@ -222,42 +226,129 @@ class PixiVersionAuditTests(unittest.TestCase):
             self.assertIn("x.yml:3", problems[0])
             self.assertIn("production runs v1.2.3", problems[0])
 
-    def test_requires_pixi_floor_above_production(self):
-        self.assertEqual(
-            self.audit({"pixi.toml": '[workspace]\nrequires-pixi = ">=1.1.5"\n'}), []
-        )
-        self.assertEqual(
-            self.audit({"pixi.toml": '[workspace]\nrequires-pixi = ">=1.2.3"\n'}), []
-        )
+    def test_requirements_that_allow_production_and_exclude_the_floor_pass(self):
+        for spec in (
+            ">=0.82.1",
+            ">0.82.1",
+            ">=0.83",
+            ">=1.1.5",
+            ">=1.2.3",
+            "==1.2.3",
+            "~=1.2.0",
+            ">=1.0,<2",
+            ">=0.82.1, <1.3",
+            ">=1.0,!=1.1.0",
+        ):
+            self.assertEqual(self.audit(self.manifest(spec)), [], spec)
+
+    def test_requirements_that_do_not_allow_production_are_reported(self):
+        for spec in (
+            ">1.2.3",
+            "==1.2.4",
+            ">=1.9",
+            "~=1.1.0",
+            ">=1.0,<1.2",
+            ">=1.0,!=1.2.3",
+        ):
+            problems = self.audit(self.manifest(spec))
+            self.assertEqual(len(problems), 1, spec)
+            self.assertIn("does not allow the production pixi v1.2.3", problems[0])
+            self.assertIn("pixi.toml:2", problems[0])
+
+    def test_requirements_that_admit_pixi_below_the_floor_are_reported(self):
+        for spec in (">=0.50", ">=0.82.0", ">0.81", "==0.82.0", "~=0.82.0"):
+            problems = self.audit(self.manifest(spec))
+            self.assertTrue(
+                any("below the security floor 0.82.1" in p for p in problems),
+                (spec, problems),
+            )
+
+    def test_a_requirement_without_a_lower_bound_is_reported(self):
+        for spec in ("<2", "!=1.0.0", "<=1.5,!=1.1"):
+            problems = self.audit(self.manifest(spec))
+            self.assertTrue(
+                any("no lower bound" in p for p in problems), (spec, problems)
+            )
+
+    def test_a_manifest_without_requires_pixi_is_reported(self):
+        problems = self.audit({"backend/pixi.toml": '[workspace]\nname = "x"\n'})
+        self.assertEqual(len(problems), 1)
+        self.assertIn("backend/pixi.toml: no requires-pixi", problems[0])
+        self.assertIn(">=0.82.1", problems[0])
+
+    def test_pyproject_counts_only_with_pixi_tables(self):
+        self.assertEqual(self.audit({"pyproject.toml": '[project]\nname = "x"\n'}), [])
         problems = self.audit(
-            {"backend/pixi.toml": '[workspace]\nrequires-pixi = ">=1.9"\n'}
+            {"pyproject.toml": "[tool.pixi.workspace]\nchannels = []\n"}
+        )
+        self.assertIn("pyproject.toml: no requires-pixi", problems[0])
+        problems = self.audit(
+            {"pyproject.toml": '[tool.pixi.workspace]\nrequires-pixi = ">=1.9"\n'}
         )
         self.assertEqual(len(problems), 1)
-        self.assertIn("backend/pixi.toml:2", problems[0])
-        problems = self.audit(
-            {"pyproject.toml": '[tool.pixi.workspace]\nrequires-pixi = ">=1.3.0"\n'}
-        )
+        self.assertIn("pyproject.toml:2", problems[0])
+
+    def test_unsupported_forms_are_unverified_not_fine(self):
+        for spec in ("1.2.*", "==1.2.*", ">=1.0 | >=2", "latest", "0.83", "~=1"):
+            unverified = []
+            problems = self.audit(self.manifest(spec), unverified=unverified)
+            self.assertEqual(problems, [], spec)
+            self.assertEqual(len(unverified), 1, spec)
+            self.assertIn("is not a form this check evaluates", unverified[0])
+
+    def test_a_manifest_that_is_not_toml_is_unverified(self):
+        unverified = []
+        self.audit({"pixi.toml": "[workspace\n"}, unverified=unverified)
+        self.assertEqual(len(unverified), 1)
+        self.assertIn("pixi.toml: not valid TOML", unverified[0])
+
+    def test_the_production_pixi_below_the_floor_is_reported(self):
+        problems = self.audit({}, production="v0.80.0")
         self.assertEqual(len(problems), 1)
+        self.assertIn("below the security floor v0.82.1", problems[0])
+        self.assertEqual(self.audit({}, production="v0.82.1"), [])
+
+    def test_versions_of_different_length_compare_equal(self):
+        self.assertEqual(pins.compare((0, 83), (0, 83, 0)), 0)
+        self.assertEqual(pins.compare((0, 82, 1), (0, 83)), -1)
+        self.assertEqual(pins.compare((1, 0, 0, 1), (1, 0, 0)), 1)
+
+    def test_the_templates_hold_the_same_floor_as_the_audit(self):
+        for name in ("pixi.toml.new", "pixi.toml.lint-only"):
+            text = (SKILL / "assets" / name).read_text(encoding="utf-8")
+            self.assertIn(f'requires-pixi = ">={pins.SECURITY_FLOOR}"', text, name)
 
     def test_production_version_override(self):
         self.assertEqual(pins.production_pixi("v1.2.3"), "v1.2.3")
         with self.assertRaises(ValueError):
             pins.production_pixi("1.2.3")
 
-    def test_main_reports_a_wrong_pixi_version_offline(self):
+    def run_main(self, files, *extra):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
-            write(root, self.workflow("v1.3.0"))
+            write(root, files)
             out = io.StringIO()
             with (
                 contextlib.redirect_stdout(out),
                 contextlib.redirect_stderr(io.StringIO()),
             ):
-                status = pins.main(["--pixi-version", "v1.2.3", str(root)])
+                status = pins.main(["--pixi-version", "v1.2.3", *extra, str(root)])
+        return status, out.getvalue()
+
+    def test_main_reports_a_wrong_pixi_version_offline(self):
+        status, out = self.run_main(self.workflow("v1.3.0"))
         self.assertEqual(status, 1)
-        self.assertIn("pixi-version is v1.3.0", out.getvalue())
+        self.assertIn("pixi-version is v1.3.0", out)
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(pins.main(["--pixi-version", "bad", "."]), 2)
+
+    def test_main_exit_status_for_unverified_requirements(self):
+        status, out = self.run_main(self.manifest("1.2.*"))
+        self.assertEqual(status, 2)
+        self.assertIn("unverified:", out)
+        files = {**self.manifest("1.2.*"), **self.workflow("v1.3.0")}
+        self.assertEqual(self.run_main(files)[0], 1)  # a real problem wins
+        self.assertEqual(self.run_main(self.manifest(">=0.82.1"))[0], 0)
 
 
 if __name__ == "__main__":

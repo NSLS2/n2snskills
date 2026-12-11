@@ -5,6 +5,7 @@ repositories under test are built in a temporary directory.
 """
 
 import contextlib
+import hashlib
 import importlib.util
 import io
 import json
@@ -12,6 +13,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from unittest import mock
@@ -190,14 +192,41 @@ class ScanTests(unittest.TestCase):
             },
         }
         result = self.scan(
-            {"package.json": json.dumps(package), "package-lock.json": "{}"}
+            {
+                "package.json": json.dumps(package),
+                "package-lock.json": "{}",
+                "src/app.test.tsx": "test('renders', () => {});\n",
+            }
         )
         self.assertEqual(result["profiles"], ["nextjs"])
         self.assertIn("test.yml (js jobs)", result["workflows"])
+        self.assertTrue(result["js-tests"])
         facts = result["node"]["."]
         self.assertEqual(facts["test-runner"], ["jest"])
         self.assertEqual(facts["linters"], ["eslint", "husky"])
         self.assertEqual(facts["lockfile"], "package-lock.json")
+
+    def test_a_js_test_runner_without_test_files_gets_no_job(self):
+        package = {
+            "scripts": {"test": "jest"},
+            "dependencies": {"next": "14", "react": "18"},
+            "devDependencies": {"jest": "^29"},
+        }
+        result = self.scan({"package.json": json.dumps(package)})
+        self.assertNotIn("test.yml (js jobs)", result["workflows"])
+        self.assertFalse(result["js-tests"])
+
+    def test_a_pytest_dependency_without_test_files_gets_no_job(self):
+        result = self.scan(
+            {
+                "pyproject.toml": '[project]\nname = "x"\ndependencies = ["pytest"]\n',
+                "src/x/__init__.py": "",
+            }
+        )
+        self.assertTrue(result["pytest"])
+        self.assertFalse(result["python-tests"])
+        self.assertNotIn("python-test", result["hook-groups"])
+        self.assertNotIn("test.yml (python jobs)", result["workflows"])
 
     def test_nested_pixi_manifest_and_missing_lock(self):
         result = self.scan(
@@ -357,6 +386,99 @@ class InstallToolsTests(unittest.TestCase):
                 stack.enter_context(contextlib.redirect_stderr(io.StringIO()))
                 install_tools.install("t", self.tool(), "linux-64")
             self.assertTrue((tools_dir / "bin" / "t").is_file())
+
+    @staticmethod
+    def make_tarball(path, members):
+        """members: {name: bytes | ("symlink", target) | "dir"}"""
+        with tarfile.open(path, "w:gz") as tar:
+            for name, content in members.items():
+                if content == "dir":
+                    info = tarfile.TarInfo(name)
+                    info.type = tarfile.DIRTYPE
+                    tar.addfile(info)
+                elif isinstance(content, tuple):
+                    info = tarfile.TarInfo(name)
+                    info.type = tarfile.SYMTYPE
+                    info.linkname = content[1]
+                    tar.addfile(info)
+                else:
+                    info = tarfile.TarInfo(name)
+                    info.size = len(content)
+                    tar.addfile(info, io.BytesIO(content))
+        return hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()
+
+    def install_tarball(self, members, member="tool", sha=None):
+        """Run install() on a tarball. Returns (tools_dir, exception or None)."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        archive = pathlib.Path(tmp.name) / "tool.tar.gz"
+        real_sha = self.make_tarball(archive, members)
+        tools_dir = pathlib.Path(tmp.name) / ".tools"
+        asset = install_tools.Asset(
+            "https://example.invalid/tool.tar.gz", sha or real_sha
+        )
+        tool = install_tools.Tool("1.0.0", member, {"linux-64": asset})
+
+        def fake_download(url, dest):
+            dest.write_bytes(archive.read_bytes())
+            return real_sha
+
+        caught = None
+        with contextlib.ExitStack() as stack:
+            self.patch_dirs(stack, tools_dir)
+            stack.enter_context(
+                mock.patch.object(install_tools, "download", side_effect=fake_download)
+            )
+            stack.enter_context(contextlib.redirect_stderr(io.StringIO()))
+            try:
+                install_tools.install("t", tool, "linux-64")
+            except (SystemExit, KeyError, ValueError) as exc:
+                caught = exc
+        return tools_dir, caught
+
+    def assert_nothing_installed(self, tools_dir):
+        self.assertFalse((tools_dir / "bin" / "t").exists())
+        self.assertFalse((tools_dir / "t.installed").exists())
+        leftovers = (
+            [p.name for p in (tools_dir / "bin").glob("*")]
+            if (tools_dir / "bin").exists()
+            else []
+        )
+        self.assertEqual(leftovers, [])
+
+    def test_a_tarball_member_is_installed_alone(self):
+        tools_dir, caught = self.install_tarball(
+            {"README": b"readme", "tool": b"#!/bin/sh\necho hi\n", "other": b"x"}
+        )
+        self.assertIsNone(caught)
+        installed = tools_dir / "bin" / "t"
+        self.assertEqual(installed.read_bytes(), b"#!/bin/sh\necho hi\n")
+        self.assertTrue(installed.stat().st_mode & 0o100)
+        self.assertEqual(sorted(p.name for p in (tools_dir / "bin").iterdir()), ["t"])
+        self.assertEqual(
+            (tools_dir / "t.installed").read_text(),
+            f"1.0.0 {hashlib.sha256((tools_dir.parent / 'tool.tar.gz').read_bytes()).hexdigest()}\n",
+        )
+
+    def test_a_missing_tarball_member_installs_nothing(self):
+        tools_dir, caught = self.install_tarball({"other": b"x"})
+        self.assertIsInstance(caught, KeyError)
+        self.assert_nothing_installed(tools_dir)
+
+    def test_a_symlink_or_directory_member_is_rejected(self):
+        for content in (("symlink", "/etc/passwd"), "dir"):
+            tools_dir, caught = self.install_tarball({"tool": content})
+            self.assertIsInstance(caught, ValueError, content)
+            self.assertIn("not a regular file", str(caught))
+            self.assert_nothing_installed(tools_dir)
+
+    def test_a_checksum_mismatch_extracts_nothing_from_the_tarball(self):
+        with mock.patch.object(install_tools, "extract_member") as extract:
+            tools_dir, caught = self.install_tarball({"tool": b"x"}, sha="f" * 64)
+        self.assertIsInstance(caught, SystemExit)
+        self.assertIn("SHA-256 mismatch", str(caught))
+        extract.assert_not_called()
+        self.assert_nothing_installed(tools_dir)
 
 
 class TemplateTests(unittest.TestCase):

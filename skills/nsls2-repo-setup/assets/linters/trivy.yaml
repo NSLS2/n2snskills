@@ -1,8 +1,15 @@
 ---
 # Trivy configuration, saved as .github/linters/trivy.yaml. The scan reports
-# findings and exits 0; to block merges add `exit-code: 1` under `scan:` or at
-# the top level together with a severity filter (`severity: [HIGH, CRITICAL]`).
+# findings and exits 0. To block merges, set `exit-code: 1` at the top level
+# (not under `scan:`), together with a severity filter at the top level too
+# (`severity: [HIGH, CRITICAL]`).
 scan:
+  # Trivy scans for vulnerabilities and secrets by default; misconfig covers
+  # Containerfiles and other configuration.
+  scanners:
+    - vuln
+    - secret
+    - misconfig
   skip-dirs:
     - "**/.pixi"
     - "**/.tools"

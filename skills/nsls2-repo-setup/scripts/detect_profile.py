@@ -19,6 +19,7 @@ files (``git ls-files``; ``--no-git`` walks the directory instead) and prints
   pixi-manifests              every pixi manifest, and whether its lock is tracked
   yaml-custom-tags            tags such as !vault that check-yaml needs --unsafe for
   profiles                    suggested repository types (see references/profiles.md)
+  js-tests                    the repository has JavaScript or TypeScript test files
   hook-groups, workflows      suggested optional hook groups and workflows
 
 The suggestions are a starting point: confirm them with the user.
@@ -270,6 +271,10 @@ def scan(root, use_git=True):
             node.append(facts)
     result["node-dirs"] = [n["dir"] for n in node]
     result["node"] = {n["dir"]: n for n in node}
+    # An installed runner does not mean there are tests: with none, jest exits 1.
+    result["js-tests"] = any(
+        re.search(r"\.(test|spec)\.[cm]?[jt]sx?$|/__tests__/", f) for f in files
+    )
 
     result["containerfiles"] = paths(
         lambda f, n: (
@@ -312,7 +317,7 @@ def scan(root, use_git=True):
     if result["python-project"]:
         profiles.append("fastapi-service" if result["fastapi"] else "python")
         groups.append("python-mypy")
-        if result["python-tests"] or result["pytest"]:
+        if result["python-tests"]:  # a pytest dependency alone: pytest exits 5
             groups.append("python-test")
             workflows.append("test.yml (python jobs)")
     for n in node:
@@ -326,9 +331,7 @@ def scan(root, use_git=True):
             profiles.append("javascript")
     if node:
         groups.append("js-biome")
-        if any(
-            re.search(r"\.(test|spec)\.[cm]?[jt]sx?$|/__tests__/", f) for f in files
-        ) or any(n["test-runner"] for n in node):
+        if result["js-tests"]:
             workflows.append("test.yml (js jobs)")
     if result["html-files"]:
         groups.append("html-htmlhint")

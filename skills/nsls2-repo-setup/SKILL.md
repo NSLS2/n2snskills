@@ -114,9 +114,11 @@ Check for:
   ([references/pre-commit.md](references/pre-commit.md#secrets-in-ci)).
 - A pinned action whose version comment names a tag that points to a different
   commit (`check_action_pins.py` exits 1): correct the comment or the pin.
-- A `pixi-version:` that is not the production pixi, or a `requires-pixi` above
-  it (also reported by `check_action_pins.py`): set every workflow to the
-  production version, and refresh `pixi.lock` with `/usr/bin/pixi`.
+- A `pixi-version:` that is not the production pixi, or a `requires-pixi` that
+  is missing, admits pixi below `0.82.1` or excludes the production pixi (all
+  reported by `check_action_pins.py`): set every workflow to the production
+  version, set `requires-pixi` to `>=0.82.1` or higher (never above
+  production), and refresh `pixi.lock` with `/usr/bin/pixi`.
 - A pixi manifest without a tracked `pixi.lock`, or a nested manifest that no
   workflow checks (`detect_profile.py` lists them; `pixi-lock.yml` covers all).
 - A repository still on `pre-commit` (`pre-commit = "*"` in `pixi.toml`,
@@ -236,6 +238,8 @@ project** to pixi:
   `pixi.toml`; then use `[tool.pixi.feature.dev.*]` and
   `[tool.pixi.environments]`, and never add a `pixi.toml` (it would take
   precedence and replace the project's manifest).
+- Every manifest sets `requires-pixi = ">=0.82.1"` or higher (known
+  vulnerabilities in older pixi); `scripts/check_action_pins.py` checks it.
 - Uses pip, uv, conda, npm or similar (no `[tool.pixi]` anywhere): keep its
   files untouched and add `assets/pixi.toml.lint-only`, which only provides
   the lint tools.
