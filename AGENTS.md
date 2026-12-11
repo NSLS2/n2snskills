@@ -37,9 +37,14 @@ When upgrading a tool, update its pin everywhere it appears in the same
 change: `rev:` in `.pre-commit-config.yaml`, `pixi.toml` (then
 `pixi install -e dev` to refresh `pixi.lock`), and the `setup-pixi` SHA and
 pixi version in `.github/workflows/lint.yml`. Look up the current release;
-do not reuse versions from memory. When bumping the pixi version here,
-also update the `PIXI_VERSION` pin in the Containerfile example in
-[skills/code-safety/references/examples.md](skills/code-safety/references/examples.md).
+do not reuse versions from memory. The exception is the pixi version: CI uses
+exactly the pixi NSLS-II runs in production (`/usr/bin/pixi --version` on an
+NSLS-II host), never a newer or an older one. When the production pixi changes,
+update `pixi-version` in `.github/workflows/lint.yml`, `pixi.lock` (refreshed
+with the new pixi) and the `PIXI_VERSION` pin in the Containerfile example in
+[skills/code-safety/references/examples.md](skills/code-safety/references/examples.md),
+and ask for the site file's `PIXI_PRODUCTION_VERSION` to be updated (see
+[When the production pixi changes](skills/nsls2-repo-setup/references/pixi.md#when-the-production-pixi-changes)).
 
 ## Project notes
 

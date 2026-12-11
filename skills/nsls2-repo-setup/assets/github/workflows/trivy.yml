@@ -1,0 +1,43 @@
+---
+# Vulnerability, secret and misconfiguration scan of the whole working tree
+# (dependencies, Containerfiles, config). Trivy downloads its vulnerability
+# database, so it is not a commit hook (the local hook runs on push and
+# manually only). It reports findings without failing the job; to make findings
+# block merges, add `exit-code: 1` and a `severity` list to
+# .github/linters/trivy.yaml. New advisories appear without any code change,
+# so it also runs weekly.
+
+name: Trivy
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: ["__DEFAULT_BRANCH__"]
+  pull_request:
+  schedule:
+    - cron: "17 6 * * 1" # Mondays 06:17 UTC
+  workflow_dispatch:
+
+jobs:
+  trivy:
+    name: Trivy (whole tree, report only)
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v__ACTIONS_CHECKOUT_MAJOR__
+        with:
+          persist-credentials: false
+
+      - name: Setup Pixi
+        uses: prefix-dev/setup-pixi@__SETUP_PIXI_SHA__ # __SETUP_PIXI_VERSION__
+        with:
+          # The facility's production pixi (see the nsls2-repo-setup skill): never newer, never older.
+          pixi-version: __PIXI_VERSION__
+          environments: dev
+          cache: false
+          locked: true
+
+      - name: Scan for vulnerabilities
+        run: pixi run --locked -e dev trivy-scan

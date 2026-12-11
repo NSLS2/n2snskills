@@ -1,0 +1,10 @@
+---
+# hadolint configuration, saved as .github/linters/.hadolint.yaml and passed
+# with -c. failure-threshold is the lowest severity that fails the hook:
+# error, warning, info, style, ignore or none. For an existing repository whose
+# Containerfiles already produce warnings, start at `error` and tighten it in a
+# separate change.
+failure-threshold: warning
+ignored: []
+# Ignore a rule only with a comment that says why, for example:
+#   - DL3046  # image size is the same with and without --no-log-init

@@ -34,10 +34,26 @@ guard when adapting older workflows copied from n2sndocs, which lacked it.
 - `permissions: contents: read` at the top.
 - `actions/checkout` with `persist-credentials: false` and
   `fetch-depth: 0` (the diff needs history).
+- `pixi-version` is the production pixi, exactly ([pixi.md](pixi.md#the-pixi-version-is-the-production-version)).
 - `prefix-dev/setup-pixi` pinned by commit SHA with the version as a
   comment; `actions/*` may use version tags (`zizmor.yaml` allows that).
 - Values from the event go through `env:`, never straight into `run:`
   (template injection; zizmor checks this).
+
+## Job summary
+
+The "Write job summary" step (OPTIONAL) copies the prek output, without colour
+codes and cut at 500 KB, into the run's summary page. It reports only the
+outcome and the output, never a table of hooks and versions: such a table goes
+stale as soon as a pin changes.
+
+## Other workflows
+
+- `pixi-lock.yml` checks every pixi lock ([pixi.md](pixi.md#nested-manifests)).
+- `test.yml` runs tests, type checks and builds ([test-workflow.md](test-workflow.md)).
+- `trivy.yml` runs Trivy, report only ([hook-groups.md](hook-groups.md)).
+- When `install_tools.py` is used, add `${{ github.workspace }}/.tools` to the
+  cache `path` and `scripts/tools.json` to the `hashFiles()` key of `lint.yml`.
 
 ## Optional daily drift job
 

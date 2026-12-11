@@ -1,0 +1,10 @@
+---
+# Fragment of .pre-commit-config.yaml: TOML formatting with Taplo. Copy the
+# entry under `repos:`. taplo-lint is left out: its schema catalog check fails
+# upstream (v0.9.3).
+repos:
+  - repo: https://github.com/ComPWA/taplo-pre-commit
+    rev: __REV_TAPLO__
+    hooks:
+      - id: taplo-format
+        name: Taplo format

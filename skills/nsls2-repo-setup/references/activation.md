@@ -22,6 +22,10 @@ with a "not found" error ("`pre-commit` not found" for a hook written by
 `pre-commit`, a missing `prek` for one written by `prek`). If that happens,
 reinstall from the main checkout with `--force`.
 
+If the config has pre-push hooks (the `markdownlint-pre-push` and `trivy`
+groups set `default_install_hook_types: [pre-commit, pre-push]`), the same
+`prek install` sets up both git hooks.
+
 The agent must not run `prek install` or `pre-commit install` (or
 `--hook-type pre-push`): it writes the user's git hooks. Give the user the
 command.

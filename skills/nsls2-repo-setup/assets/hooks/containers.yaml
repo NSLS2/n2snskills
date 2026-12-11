@@ -1,0 +1,18 @@
+---
+# Fragment of .pre-commit-config.yaml: Containerfiles and .env files.
+# Copy the entry under `repos:`. Both tools are release binaries installed by
+# scripts/install_tools.py (see release-tools.pixi.toml).
+repos:
+  - repo: local
+    hooks:
+      - id: hadolint
+        name: hadolint (pixi dev)
+        language: system
+        entry: pixi run --frozen -e dev hadolint -c .github/linters/.hadolint.yaml
+        types: [dockerfile]
+      - id: dotenv-linter
+        name: dotenv-linter (pixi dev)
+        language: system
+        entry: pixi run --frozen -e dev dotenv-linter check --plain --skip-updates
+        types: [text]
+        files: (^|/)\.env(\..+)?$

@@ -1,0 +1,15 @@
+---
+# Fragment of .pre-commit-config.yaml: HTML with HTMLHint (default rules; add
+# a .htmlhintrc to tune them, for example to allow template partials).
+# Copy the entry under `repos:`. The Node version comes from
+# default_language_version in the base config.
+repos:
+  - repo: local
+    hooks:
+      - id: htmlhint
+        name: HTMLHint
+        language: node
+        entry: htmlhint
+        types: [html]
+        additional_dependencies:
+          - "htmlhint@__VER_HTMLHINT__"

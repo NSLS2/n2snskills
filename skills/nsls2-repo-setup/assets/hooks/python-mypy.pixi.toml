@@ -1,0 +1,8 @@
+# Merge into the dev feature of the manifest (its dependencies and tasks).
+# Inside pyproject.toml use the tool.pixi. prefix on the table names.
+[feature.dev.dependencies]
+mypy = "==__VER_MYPY__"
+
+[feature.dev.tasks]
+# Whole-package check; mypy reads [tool.mypy] (or mypy.ini) for `files`
+typecheck = "mypy"

@@ -1,0 +1,169 @@
+---
+# Tests, type checks and builds, one job per concern so a failure names its
+# cause. Keep only the job groups the repository needs and delete the rest
+# (marked OPTIONAL). Python jobs run pixi tasks of the `dev` environment
+# (test, typecheck, build); JavaScript/TypeScript jobs run npm scripts of the
+# same names. Runs on every pull request and push to the default branch.
+
+name: Test
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: ["__DEFAULT_BRANCH__"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  # OPTIONAL: Python (pixi). Directory of the pixi manifest: __PY_DIR__
+  python-test:
+    name: Python tests (pytest)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v__ACTIONS_CHECKOUT_MAJOR__
+        with:
+          persist-credentials: false
+
+      - name: Setup Pixi
+        uses: prefix-dev/setup-pixi@__SETUP_PIXI_SHA__ # __SETUP_PIXI_VERSION__
+        with:
+          # The facility's production pixi (see the nsls2-repo-setup skill): never newer, never older.
+          pixi-version: __PIXI_VERSION__
+          working-directory: __PY_DIR__
+          environments: dev
+          cache: false
+          locked: true
+
+      - name: Run tests
+        working-directory: __PY_DIR__
+        run: pixi run --locked -e dev test
+
+  # OPTIONAL: Python type check of the whole package (the mypy hook only sees
+  # changed files). Needs a `typecheck` task and [tool.mypy] files in the project.
+  python-typecheck:
+    name: Python type check (mypy)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v__ACTIONS_CHECKOUT_MAJOR__
+        with:
+          persist-credentials: false
+
+      - name: Setup Pixi
+        uses: prefix-dev/setup-pixi@__SETUP_PIXI_SHA__ # __SETUP_PIXI_VERSION__
+        with:
+          # The facility's production pixi (see the nsls2-repo-setup skill): never newer, never older.
+          pixi-version: __PIXI_VERSION__
+          working-directory: __PY_DIR__
+          environments: dev
+          cache: false
+          locked: true
+
+      - name: Type check
+        working-directory: __PY_DIR__
+        run: pixi run --locked -e dev typecheck
+
+  # OPTIONAL: Python build. Keep only if the project already has a `build` task.
+  python-build:
+    name: Python build
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v__ACTIONS_CHECKOUT_MAJOR__
+        with:
+          persist-credentials: false
+
+      - name: Setup Pixi
+        uses: prefix-dev/setup-pixi@__SETUP_PIXI_SHA__ # __SETUP_PIXI_VERSION__
+        with:
+          # The facility's production pixi (see the nsls2-repo-setup skill): never newer, never older.
+          pixi-version: __PIXI_VERSION__
+          working-directory: __PY_DIR__
+          environments: dev
+          cache: false
+          locked: true
+
+      - name: Build
+        working-directory: __PY_DIR__
+        run: pixi run --locked -e dev build
+
+  # OPTIONAL: JavaScript/TypeScript (npm, Jest). Directory of package.json: __JS_DIR__
+  js-test:
+    name: JavaScript tests (Jest)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v__ACTIONS_CHECKOUT_MAJOR__
+        with:
+          persist-credentials: false
+
+      # Use the Node version the project already pins (.nvmrc, engines, the
+      # Containerfile base image) with node-version-file instead when it has one.
+      - name: Setup Node.js
+        uses: actions/setup-node@v__ACTIONS_SETUP_NODE_MAJOR__
+        with:
+          node-version: __NODE_VERSION__
+          cache: npm
+          cache-dependency-path: __JS_DIR__/package-lock.json
+
+      - name: Install dependencies
+        working-directory: __JS_DIR__
+        run: npm ci
+
+      - name: Run tests
+        working-directory: __JS_DIR__
+        run: npm test
+
+  # OPTIONAL: TypeScript type check (`"typecheck": "tsc --noEmit"`). Jest
+  # transpiles without checking types, so this job is what checks them.
+  js-typecheck:
+    name: TypeScript type check (tsc)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v__ACTIONS_CHECKOUT_MAJOR__
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v__ACTIONS_SETUP_NODE_MAJOR__
+        with:
+          node-version: __NODE_VERSION__
+          cache: npm
+          cache-dependency-path: __JS_DIR__/package-lock.json
+
+      - name: Install dependencies
+        working-directory: __JS_DIR__
+        run: npm ci
+
+      - name: Type check
+        working-directory: __JS_DIR__
+        run: npm run typecheck
+
+  # OPTIONAL: production build (`vite build`, including the SSR build, `next
+  # build` or the project's equivalent `build` script).
+  js-build:
+    name: JavaScript build
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v__ACTIONS_CHECKOUT_MAJOR__
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v__ACTIONS_SETUP_NODE_MAJOR__
+        with:
+          node-version: __NODE_VERSION__
+          cache: npm
+          cache-dependency-path: __JS_DIR__/package-lock.json
+
+      - name: Install dependencies
+        working-directory: __JS_DIR__
+        run: npm ci
+
+      - name: Build
+        working-directory: __JS_DIR__
+        run: npm run build

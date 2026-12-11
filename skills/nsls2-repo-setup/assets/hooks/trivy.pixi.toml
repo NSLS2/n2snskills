@@ -1,0 +1,7 @@
+# Merge into the dev feature of the manifest (its dependencies and tasks).
+# Inside pyproject.toml use the tool.pixi. prefix on the table names.
+[feature.dev.dependencies]
+trivy = "==__VER_TRIVY__"
+
+[feature.dev.tasks]
+trivy-scan = { cmd = "trivy filesystem --no-progress --config .github/linters/trivy.yaml .", description = "Run Trivy against the working tree." }

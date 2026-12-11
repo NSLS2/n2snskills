@@ -6,21 +6,27 @@
 """Print the current release of every tool the nsls2-repo-setup templates pin.
 
 Output is PLACEHOLDER=value lines (for example REV_GITLEAKS=v8.30.1). Read-only:
-it queries the public GitHub, anaconda.org and nodejs.org APIs and never writes
-anything. It fails closed: if any lookup fails or returns an empty or malformed
+it queries the public GitHub, anaconda.org, nodejs.org and npm registry APIs and
+never writes anything. It fails closed: if any lookup fails or returns an empty or malformed
 value, it exits 1 and prints nothing on stdout, so a partial or empty set of
-KEY=VALUE lines is never emitted. GH_TOKEN, when set, raises the GitHub rate
-limit and is sent only to api.github.com.
+KEY=VALUE lines is never emitted. A GitHub token (GH_TOKEN, or the sandbox's
+read-only token) raises the rate limit and is sent only to api.github.com. A redirect
+is never followed: it fails the lookup, and names the repository's new name.
+
+PIXI_VERSION is the exception: CI must run the pixi NSLS-II runs in production,
+not the newest release (see production_pixi.py).
 """
 
 from __future__ import annotations
 
 import http.client
-import json
-import os
 import re
 import sys
-import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import http_json
+import production_pixi as production_script
 
 TIMEOUT = 20
 
@@ -39,15 +45,7 @@ class LookupFailed(Exception):
 
 
 def get_json(url: str, github: bool = False):
-    headers = {"Accept": "application/json"}
-    token = os.environ.get("GH_TOKEN")
-    if github:
-        headers["Accept"] = "application/vnd.github+json"
-        if token:
-            headers["Authorization"] = f"Bearer {token}"
-    request = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
-        return json.load(response)
+    return http_json.get_json(url, github=github, timeout=TIMEOUT)
 
 
 def gh_api(path: str):
@@ -88,18 +86,53 @@ def major_of_release(repo: str) -> str:
     return latest_release(repo).removeprefix("v").split(".")[0]
 
 
+def npm_latest(package: str) -> str:
+    """Latest published version of an npm package (registry.npmjs.org)."""
+    return get_json(f"https://registry.npmjs.org/{package}/latest")["version"]
+
+
+def biome_rev() -> str:
+    """biomejs/pre-commit mirrors Biome's own versions as v<version> tags."""
+    version = latest_release("biomejs/biome").rsplit("@", 1)[-1]  # @biomejs/biome@2.6.7
+    tag_sha("biomejs/pre-commit", f"v{version}")  # fails if the mirror lacks the tag
+    return f"v{version}"
+
+
+def production_pixi() -> str:
+    """The pixi NSLS-II runs in production, not the newest release."""
+    try:
+        version, source = production_script.production_version()
+    except ValueError as exc:
+        sys.stderr.write(f"latest_versions.py: {exc}\n")
+        raise
+    sys.stderr.write(f"latest_versions.py: PIXI_VERSION is {version} from {source}\n")
+    return version
+
+
 def main() -> int:
     results: list[str] = []
     value = ""
 
     def lookup(key: str, kind: str, func, *args) -> None:
         nonlocal value
+        reason = ""
         try:
             candidate = func(*args)
-        except (OSError, http.client.HTTPException, ValueError, LookupError, TypeError):
+        except (
+            OSError,
+            http.client.HTTPException,
+            ValueError,
+            LookupError,
+            TypeError,
+        ) as exc:
             candidate = None
+            reason = f": {exc or type(exc).__name__}"
+            if isinstance(exc, http_json.Moved):
+                current = http_json.renamed_to(exc)
+                if current:
+                    reason += f" (the repository is now {current})"
         if not isinstance(candidate, str) or not re.match(PATTERNS[kind], candidate):
-            sys.stderr.write(f"latest_versions.py: lookup failed for {key}\n")
+            sys.stderr.write(f"latest_versions.py: lookup failed for {key}{reason}\n")
             raise SystemExit(1)
         value = candidate
         results.append(f"{key}={value}")
@@ -117,9 +150,25 @@ def main() -> int:
     # The shellcheck-py project publishes tags, not GitHub releases
     lookup("REV_SHELLCHECK_PY", "version", latest_tag, "shellcheck-py/shellcheck-py")
     lookup("REV_GITLEAKS", "version", latest_release, "gitleaks/gitleaks")
-    for package in ("ruff", "codespell", "yamllint", "zizmor"):
+    # Optional hook groups (assets/hooks): looked up always, so a group can be
+    # added later without a second run; unused values are simply not substituted.
+    lookup("REV_TAPLO", "version", latest_release, "ComPWA/taplo-pre-commit")
+    lookup("REV_BIOME", "version", biome_rev)
+    biome_version = value.removeprefix("v")
+    lookup("VER_BIOME", "version", lambda: biome_version)
+    lookup("VER_HTMLHINT", "version", npm_latest, "htmlhint")
+    for package in (
+        "ruff",
+        "codespell",
+        "yamllint",
+        "zizmor",
+        "mypy",
+        "pytest",
+        "trivy",
+    ):
         lookup(f"VER_{package.upper()}", "conda", conda_latest, package)
-    lookup("PIXI_VERSION", "version", latest_release, "prefix-dev/pixi")
+    # NSLS-II production pixi (/usr/bin/pixi), never newer, never older
+    lookup("PIXI_VERSION", "version", production_pixi)
     # Node for the markdownlint hook: prek pins this exact LTS release
     # (NODE_VERSION) and pixi.toml constrains nodejs to the same major line.
     lookup("NODE_VERSION", "version", node_lts)
@@ -130,6 +179,7 @@ def main() -> int:
     lookup("SETUP_PIXI_SHA", "sha", tag_sha, "prefix-dev/setup-pixi", value)
     lookup("ACTIONS_CHECKOUT_MAJOR", "major", major_of_release, "actions/checkout")
     lookup("ACTIONS_CACHE_MAJOR", "major", major_of_release, "actions/cache")
+    lookup("ACTIONS_SETUP_NODE_MAJOR", "major", major_of_release, "actions/setup-node")
 
     sys.stdout.write("\n".join(results) + "\n")
     return 0

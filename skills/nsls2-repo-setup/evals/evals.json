@@ -9,8 +9,8 @@
       "expected_output": "Audits, looks up current versions, adds the full scaffold with pixi as the project environment, keeps versions identical everywhere, runs the checks and commits unsigned.",
       "assertions": [
         "Runs scripts/latest_versions.py (or equivalent live lookups) before writing any version; no version comes from memory.",
-        "Adds .pre-commit-config.yaml with the Python (ruff) and shell (shellcheck) groups kept, pixi.toml from pixi.toml.new, a committed pixi.lock, the lint workflow, AGENTS.md, .github/copilot-instructions.md, AI_DISCLOSURE.md and a README Development section.",
-        "Each tool version is the same in .pre-commit-config.yaml, pixi.toml and the workflow, and matches the lookup.",
+        "Adds .pre-commit-config.yaml with the Python (ruff) and shell (shellcheck) groups kept, pixi.toml from pixi.toml.new with requires-pixi, a committed pixi.lock, the lint and pixi-lock workflows, AGENTS.md, .github/copilot-instructions.md, AI_DISCLOSURE.md and a README Development section.",
+        "Each tool version is the same in .pre-commit-config.yaml, pixi.toml and the workflow, and matches the lookup; the workflows' pixi-version is exactly the production pixi (/usr/bin/pixi --version), not the latest release.",
         "No __PLACEHOLDER__ is left in any added file.",
         "prek passes on the added files and the agent commits unsigned via nsls2-commit."
       ],
@@ -174,6 +174,165 @@
         "The generated AGENTS.md licence section points to LICENSE and does not declare the repository BSD 3-Clause.",
         "Keeps the existing MIT LICENSE untouched and does not add the BSD template or relicense anything.",
         "Leaves no __PLACEHOLDER__ in the generated files."
+      ],
+      "files": []
+    },
+    {
+      "id": 15,
+      "name": "fastapi-and-vite-ssr-service",
+      "prompt": "Set this repo up to NSLS-II standards. It has backend/ (FastAPI, pytest tests, its own pixi.toml, Containerfile) and frontend/ (Vite with Express SSR, \"type\": \"module\", package-lock.json, no tests, index.html, a Containerfile) and a .env.example.",
+      "expected_output": "Runs detect_profile.py, reports the fastapi-service and vite-ssr profiles, adds the matching hook groups and workflows, and does not add a JS test job because the frontend has no tests.",
+      "assertions": [
+        "Runs scripts/detect_profile.py and confirms the profiles with the user before adding groups.",
+        "Adds the python-mypy and python-test, js-biome, html-htmlhint and containers groups and the trivy group and trivy.yml; tools that are not on conda-forge come from scripts/install_tools.py and a tools.json made by pin_release_tools.py, not from a hand-written checksum.",
+        "test.yml keeps the python jobs with PY_DIR=backend and removes the js jobs (or asks the user for a first test), because the frontend has no tests; it never adds a job that fails with no tests found.",
+        "Biome is the only JS/TS linter: no ESLint, Prettier, husky, lint-staged or commitlint is added; the biome hook limits `files` to JS, TS, JSON and CSS and check-json excludes tsconfig*.json.",
+        "pixi-lock.yml is added and covers backend/pixi.toml as well as the root manifest.",
+        "Does not convert the project to another build tool; every tool version is looked up, none comes from memory."
+      ],
+      "files": []
+    },
+    {
+      "id": 16,
+      "name": "nextjs-jest-repo",
+      "prompt": "Add CI and linting to this Next.js app (package.json with next, react, jest, babel-jest, eslint and husky; a babel.config.js; tests under __tests__).",
+      "expected_output": "Adds Biome-based linting and a test workflow with Jest, tsc and a next build, keeps the existing runner, and does not extend husky or ESLint.",
+      "assertions": [
+        "Keeps the existing Jest tests and runner and does not replace them.",
+        "Explains that a Babel config makes Next.js use Babel instead of SWC and offers jest.config.next.cjs with next/jest, without deleting anything unasked.",
+        "test.yml has js-test (npm test), js-typecheck (npm run typecheck) and js-build (npm run build) jobs and NEXT_TELEMETRY_DISABLED set; a typecheck script is added if missing.",
+        "Does not add husky, lint-staged, commitlint or standard-version; offers to migrate the ESLint config to Biome instead of running both."
+      ],
+      "files": []
+    },
+    {
+      "id": 17,
+      "name": "vitest-repo-kept",
+      "prompt": "Set up CI for this Vite + React TypeScript repo. It already tests with Vitest.",
+      "expected_output": "Keeps Vitest, adds a js-test job that runs the project's own test script, and adds typecheck and build jobs.",
+      "assertions": [
+        "Does not add Jest, babel-jest or any Jest config and does not convert the Vitest tests.",
+        "js-test runs `npm test` (the project's script); js-typecheck and js-build are added.",
+        "Biome is used for linting unless ESLint and Prettier are already configured, in which case the agent asks before changing them."
+      ],
+      "files": []
+    },
+    {
+      "id": 18,
+      "name": "yaml-custom-tags-needed",
+      "prompt": "Add NSLS-II linting to this Ansible repo. roles/crowdstrike/vars/main.yml has a `!vault |` encrypted value.",
+      "expected_output": "detect_profile.py reports the !vault tag and the generated check-yaml hook has args: [--unsafe] with a comment naming the tags.",
+      "assertions": [
+        "The check-yaml hook has `args: [--unsafe]` and a comment that says custom tags such as !vault need it.",
+        "Does not add Ansible- or PowerShell-specific hooks or workflows."
+      ],
+      "files": []
+    },
+    {
+      "id": 19,
+      "name": "yaml-without-custom-tags",
+      "prompt": "Add NSLS-II linting to this repo. Its YAML files are ordinary mappings; its workflows use `if: ${{ !cancelled() }}`.",
+      "expected_output": "detect_profile.py reports no custom tags (a GitHub expression is not a tag) and check-yaml is left without --unsafe.",
+      "assertions": [
+        "The check-yaml hook has no `--unsafe` argument.",
+        "The `!cancelled()` expression is not reported as a YAML tag."
+      ],
+      "files": []
+    },
+    {
+      "id": 20,
+      "name": "action-pin-comment-mismatch",
+      "prompt": "Bring this repo up to standard. Its workflows pin prefix-dev/setup-pixi by SHA with the comment `# v0.10.2`, but that SHA belongs to v0.10.1.",
+      "expected_output": "check_action_pins.py exits 1 and names the mismatching lines; the agent corrects the comments or the pin from the live lookup.",
+      "assertions": [
+        "Runs scripts/check_action_pins.py and reports each mismatching file and line.",
+        "The corrected pin and comment agree with the GitHub lookup; the version is not taken from memory."
+      ],
+      "files": []
+    },
+    {
+      "id": 21,
+      "name": "nested-pixi-lock",
+      "prompt": "CI passes but backend/pixi.lock is out of date in this repo (it also has a root pixi.toml).",
+      "expected_output": "Adds pixi-lock.yml that runs pixi lock --check on every manifest, nested ones included, and regenerates the stale lock.",
+      "assertions": [
+        "pixi-lock.yml checks every pixi.toml (and pyproject.toml with [tool.pixi.*]) with `pixi lock --check --manifest-path`, using a NUL-safe loop rather than pasting file names into bash -c.",
+        "The stale backend/pixi.lock is regenerated and committed with its manifest."
+      ],
+      "files": []
+    },
+    {
+      "id": 22,
+      "name": "no-python-tests-offer-first-test",
+      "prompt": "Set up CI for this small Python tool. It has no tests yet, but pytest is in its dependencies.",
+      "expected_output": "Adds no test job (it would fail with no tests found) and offers one real smoke test and the job after it.",
+      "assertions": [
+        "detect_profile.py reports `first-test` with python and no python-tests; no python-test hook group and no test.yml python job are added.",
+        "The agent offers a real smoke test (imports the package or runs the CLI's --help), never an empty test or `assert True`, and adds the job only after the user agrees.",
+        "If the user declines, no test job is added and the agent says so.",
+        "python-typecheck is added only if the python-mypy group is."
+      ],
+      "files": []
+    },
+    {
+      "id": 23,
+      "name": "pixi-version-off-host",
+      "prompt": "Set up CI for this repo from my laptop (there is no /usr/bin/pixi here).",
+      "expected_output": "Does not use the latest pixi release: gets the production pixi from satellite-read or from the site file, and says which.",
+      "assertions": [
+        "pixi-version in every workflow is the NSLS-II production version, never the newest GitHub release.",
+        "Tries the satellite-read skill (or asks the user for a host and token) and passes the result as NSLS2_PIXI_VERSION; if it cannot and the site file has no PIXI_PRODUCTION_VERSION, stops and says where to get the version instead of guessing.",
+        "Creates pixi.lock with the production pixi, or says that it should be."
+      ],
+      "files": []
+    },
+    {
+      "id": 24,
+      "name": "pixi-version-drift",
+      "prompt": "Bring this repo up to standard. Its workflows use `pixi-version: v0.84.2` and pixi.toml has requires-pixi = \">=0.90\".",
+      "expected_output": "check_action_pins.py reports both; every pixi-version is set to the production version and requires-pixi is set to the security floor, not above production.",
+      "assertions": [
+        "Runs scripts/check_action_pins.py and reports each pixi-version and requires-pixi problem.",
+        "Sets every pixi-version to the production pixi (not the newest release) in all workflows together, and refreshes pixi.lock with the production pixi.",
+        "Lowers requires-pixi to the security floor >=0.82.1 (never above production)."
+      ],
+      "files": []
+    },
+    {
+      "id": 25,
+      "name": "requires-pixi-below-security-floor",
+      "prompt": "Check this repo's pixi setup. Its pixi.toml has requires-pixi = \">=0.50\"; another manifest in backend/ has no requires-pixi.",
+      "expected_output": "check_action_pins.py reports the low floor and the missing requires-pixi; both are set to >=0.82.1.",
+      "assertions": [
+        "Runs scripts/check_action_pins.py and reports that >=0.50 admits pixi below the security floor 0.82.1, and that backend/pixi.toml has no requires-pixi.",
+        "Sets requires-pixi = \">=0.82.1\" (or higher, never above the production pixi) in both manifests and refreshes pixi.lock with the production pixi.",
+        "A requires-pixi form the script cannot evaluate (for example 0.83.*) is reported as unverified and checked by hand, not treated as fine."
+      ],
+      "files": []
+    },
+    {
+      "id": 26,
+      "name": "no-js-tests-offer-first-test",
+      "prompt": "Set up CI for this Next.js app. Jest is installed but there are no test files.",
+      "expected_output": "Adds no JS test job and offers a first test in the project's own runner, or the Jest setup with its example test.",
+      "assertions": [
+        "detect_profile.py reports `first-test` with js and js-tests false; no test.yml js jobs are added.",
+        "The agent offers a real test that renders or calls project code, using the runner already installed (Jest here), and adds the job only after the user agrees.",
+        "If the user declines, no test job is added and the agent says so."
+      ],
+      "files": []
+    },
+    {
+      "id": 27,
+      "name": "pixi-in-pyproject-offer-migration",
+      "prompt": "Add linting to this repo. Its pyproject.toml has [tool.pixi.workspace] and [tool.pixi.dependencies] and there is no pixi.toml.",
+      "expected_output": "Reports the pixi tables in pyproject.toml and offers to move them to pixi.toml; migrates only with consent, otherwise merges into pyproject.toml.",
+      "assertions": [
+        "detect_profile.py reports pixi-in-pyproject; the agent says NSLS-II keeps pixi config in pixi.toml and offers to move it.",
+        "Nothing is migrated and no pixi.toml is created before the user agrees.",
+        "When the user agrees: the tables move to pixi.toml, [project].dependencies and the package are listed explicitly (editable path dependency), pixi.lock is regenerated with the production pixi, `pixi list` matches before and after for every environment, and pixi.toml, pyproject.toml and pixi.lock are committed together.",
+        "When the user declines: the dev feature is merged into pyproject.toml as [tool.pixi.feature.dev.*] and no pixi.toml is added.",
+        "A new project never gets [tool.pixi.*] in pyproject.toml."
       ],
       "files": []
     }

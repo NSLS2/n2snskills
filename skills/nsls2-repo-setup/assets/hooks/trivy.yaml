@@ -1,0 +1,19 @@
+---
+# Fragment of .pre-commit-config.yaml: Trivy scan of the whole tree. Copy the
+# entry under `repos:` (a second `repo: local` block is fine) and the two
+# top-level keys, so only this hook runs on push and `prek install` sets up both
+# git hooks. Trivy downloads its vulnerability database, so it is a pre-push and manual
+# hook, and CI runs it in the trivy workflow.
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit]
+
+repos:
+  - repo: local
+    hooks:
+      - id: trivy
+        name: trivy (pixi dev)
+        language: system
+        entry: pixi run --frozen -e dev trivy-scan
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push, manual]

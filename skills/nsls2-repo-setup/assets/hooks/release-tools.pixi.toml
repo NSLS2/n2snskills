@@ -1,0 +1,14 @@
+# Merge into the dev feature of the manifest (its dependencies and tasks).
+# Inside pyproject.toml use the tool.pixi. prefix on the table names.
+# For tools that are not on conda-forge: scripts/install_tools.py downloads each
+# one from its GitHub release, checks the SHA-256 pinned in scripts/tools.json
+# and installs it into .tools/bin. Keep one wrapper task per tool in tools.json
+# and delete the rest.
+[feature.dev.dependencies]
+python = ">=3.11"
+
+[feature.dev.tasks]
+install-tools = { cmd = "python scripts/install_tools.py", description = "Install the SHA-256 pinned release binaries into .tools/bin." }
+hadolint = { cmd = ".tools/bin/hadolint", depends-on = ["install-tools"], description = "Run hadolint (pass arguments after the task name)." }
+dotenv-linter = { cmd = ".tools/bin/dotenv-linter", depends-on = ["install-tools"], description = "Run dotenv-linter (pass arguments after the task name)." }
+editorconfig-checker = { cmd = ".tools/bin/editorconfig-checker", depends-on = ["install-tools"], description = "Run editorconfig-checker (pass arguments after the task name)." }

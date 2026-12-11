@@ -1,0 +1,20 @@
+---
+# Fragment of .pre-commit-config.yaml: markdownlint over the whole repository
+# at push time, so a Markdown file edited but not staged in a commit is still
+# checked. Copy the entry under `repos:` and the two top-level keys: they keep
+# the other hooks from repeating on every push, and make `prek install` set up
+# both git hooks. No --fix here: surface problems, do not rewrite files at push
+# time.
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit]
+
+repos:
+  - repo: https://github.com/igorshubovych/markdownlint-cli
+    rev: __REV_MARKDOWNLINT_CLI__
+    hooks:
+      - id: markdownlint
+        name: Markdownlint (pre-push, whole repo)
+        stages: [pre-push]
+        always_run: true
+        pass_filenames: false
+        entry: markdownlint '**/*.md'
