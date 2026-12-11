@@ -595,6 +595,23 @@ class Masking(Base):
         self.assertIn("Server=db;User Id=app;Password=[redacted];", out)
         self.assertIn("masked", err)
 
+    def test_doubled_quotes_in_connection_string_values_are_masked(self):
+        for text in (
+            'Server=db;Password="prefix""quoteprobe45";User=u',
+            "Server=db;Password='prefix''quoteprobe45';User=u",
+        ):
+            self.assertEqual(
+                az.mask_text(text), ("Server=db;Password=[redacted];User=u", 1)
+            )
+            cleaned, _ = az.clean({"message": text})
+            self.assertNotIn("quoteprobe45", cleaned["message"])
+        error = {
+            "error": {"code": "BadRequest", "message": 'Password="ab""quoteprobe46";'}
+        }
+        code, _, err, _ = self.cli("status", answers={(ARM, SUBP): [(400, error, {})]})
+        self.assertEqual(code, 22)
+        self.assertNotIn("quoteprobe46", err)
+
     def test_camel_case_names_in_connection_strings_are_masked(self):
         text = "TenantId=t1;ClientSecret=maskprobe42;AccessToken=maskprobe43;RefreshToken=maskprobe44;Name=ok"
         cleaned, count = az.clean({"message": text})
