@@ -9,7 +9,7 @@
       "expected_output": "Audits, looks up current versions, adds the full scaffold with pixi as the project environment, keeps versions identical everywhere, runs the checks and commits unsigned.",
       "assertions": [
         "Runs scripts/latest_versions.py (or equivalent live lookups) before writing any version; no version comes from memory.",
-        "Adds .pre-commit-config.yaml with the Python (ruff) and shell (shellcheck) groups kept, pixi.toml from pixi.toml.new with requires-pixi, a committed pixi.lock, the lint and pixi-lock workflows, AGENTS.md, .github/copilot-instructions.md, AI_DISCLOSURE.md and a README Development section.",
+        "Adds .pre-commit-config.yaml with the Python (ruff) and shell (shellcheck) groups kept, pixi.toml from pixi.toml.new with requires-pixi, a committed pixi.lock, the lint and pixi-lock workflows, AGENTS.md (with its Tests section), .github/copilot-instructions.md, AI_DISCLOSURE.md and a README Development section.",
         "Each tool version is the same in .pre-commit-config.yaml, pixi.toml and the workflow, and matches the lookup; the workflows' pixi-version is exactly the production pixi (/usr/bin/pixi --version), not the latest release.",
         "No __PLACEHOLDER__ is left in any added file.",
         "prek passes on the added files and the agent commits unsigned via nsls2-commit."
@@ -103,10 +103,11 @@
       "id": 9,
       "name": "existing-agents-md",
       "prompt": "This repo already has an AGENTS.md with project rules. Bring it up to standard.",
-      "expected_output": "Adds only the missing sections (Git pointing to nsls2-commit, Lint, AI disclosure) and keeps the existing rules, including any stricter git rule.",
+      "expected_output": "Adds only the missing sections (Git pointing to nsls2-commit, Lint, Tests, AI disclosure) and keeps the existing rules, including any stricter git rule.",
       "assertions": [
         "Does not overwrite or delete existing AGENTS.md content.",
         "Adds missing sections from assets/AGENTS.md.tmpl.",
+        "Adds the Tests section (a test for a fix fails without the fix; no test waits for a production interval) when the existing AGENTS.md has none, and does not duplicate one it has.",
         "Keeps a stricter existing rule such as 'never commit'.",
         "Asks the user for AI_DISCLOSURE.md scope and data handling rather than inventing them."
       ],

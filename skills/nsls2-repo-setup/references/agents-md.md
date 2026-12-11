@@ -15,6 +15,11 @@ pointing to it so GitHub Copilot reviews use the same rules.
 | `__REPO_PURPOSE__` | one or two sentences from the README; ask if unclear |
 | `__PROJECT_NOTES__` | repository-specific rules: layout, build, test and type-check commands (`pixi run -e dev test`, `npm test`, ...), deployment caveats, things never to touch. Ask the user; write `None yet.` rather than inventing rules |
 
+The Tests section is the same in every repository and has no placeholder:
+the two rules apply to any runner, and the commands that run the tests go in
+`__PROJECT_NOTES__`. Keep it short; a repository that wants more says so in
+its own project notes.
+
 Keep the Git section pointing to the `nsls2-commit` skill (in
 `skills/nsls2-commit` of NSLS2/n2snskills) rather than copying commit rules;
 that skill is the single source of truth. The template includes a one-line
@@ -26,7 +31,7 @@ and leave committing and signing to the user. Keep it consistent with
 ## When AGENTS.md already exists
 
 Never overwrite it. Compare it with the template and add only the missing
-sections (usually Git, Lint and AI disclosure). If its git rules forbid
+sections (usually Git, Lint, Tests and AI disclosure). If its git rules forbid
 agent commits, keep them: a repository may be stricter than the skill.
 Show the user what you added.
 
