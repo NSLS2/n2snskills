@@ -16,6 +16,8 @@ import sys
 import tarfile
 import tempfile
 import unittest
+import urllib.error
+import urllib.request
 from unittest import mock
 
 sys.dont_write_bytecode = (
@@ -78,6 +80,18 @@ class YamlTagTests(unittest.TestCase):
             "tmpl: {{ x | default(!foo) }}\n"
         )
         self.assertEqual(detect.yaml_custom_tags(text), set())
+
+    def test_a_block_scalar_in_a_sequence_item_ends_at_its_key_column(self):
+        text = "- shell: |\n    echo hi\n  vars:\n    pw: !vault |\n      $A\n"
+        self.assertEqual(detect.yaml_custom_tags(text), {"!vault"})
+        nested = "- - key: |\n      text !vault\n    other: !unsafe y\n"
+        self.assertEqual(detect.yaml_custom_tags(nested), {"!unsafe"})
+        self.assertEqual(
+            detect.yaml_custom_tags("- run: |\n    echo !vault\n  next: 1\n"), set()
+        )
+        self.assertEqual(
+            detect.yaml_custom_tags("- |\n  text !vault\n- b: !unsafe y\n"), {"!unsafe"}
+        )
 
     def test_scan_after_a_block_scalar_resumes(self):
         text = "run: |\n  echo hi\nsecret: !vault |\n  data\n"
@@ -217,6 +231,20 @@ class ScanTests(unittest.TestCase):
         self.assertNotIn("test.yml (js jobs)", result["workflows"])
         self.assertFalse(result["js-tests"])
         self.assertEqual(result["first-test"], ["js"])
+
+    def test_js_test_files_are_found_at_the_root_and_only_for_js_and_ts(self):
+        package = {"dependencies": {"next": "14"}, "devDependencies": {"jest": "^29"}}
+        for name, expected in {
+            "__tests__/greeting.tsx": True,
+            "frontend/__tests__/greeting.tsx": True,
+            "src/greeting.spec.mjs": True,
+            "__tests__/README.md": False,
+            "__tests__/fixture.json": False,
+            "my__tests__/greeting.js": False,
+        }.items():
+            result = self.scan({"package.json": json.dumps(package), name: "x\n"})
+            self.assertEqual(result["js-tests"], expected, name)
+            self.assertEqual(result["first-test"], [] if expected else ["js"], name)
 
     def test_a_pytest_dependency_without_test_files_gets_no_job_but_an_offer(self):
         result = self.scan(
@@ -508,6 +536,79 @@ class InstallToolsTests(unittest.TestCase):
         self.assert_nothing_installed(tools_dir)
 
 
+class DownloadRedirectTests(unittest.TestCase):
+    def follow(self, newurl):
+        handler = install_tools.RedirectPolicy()
+        request = urllib.request.Request(
+            "https://github.com/o/r/releases/download/v1/x"
+        )
+        return handler.redirect_request(request, io.BytesIO(), 302, "Found", {}, newurl)
+
+    def test_github_hosts_are_followed_over_https(self):
+        for newurl in (
+            "https://release-assets.githubusercontent.com/github-production/x?sig=1",
+            "https://objects.githubusercontent.com/x",
+            "https://github.com/o/r/releases/download/v1/y",
+        ):
+            self.assertEqual(self.follow(newurl).full_url, newurl)
+
+    def test_other_hosts_and_plain_http_are_refused(self):
+        for newurl in (
+            "http://github.com/o/r/x",
+            "http://objects.githubusercontent.com/x",
+            "https://evil.example/x",
+            "https://githubusercontent.com.evil.example/x",
+            "https://evilgithub.com/x",
+            "https://notgithubusercontent.com/x",
+            "ftp://github.com/x",
+            "//evil.example/x",
+        ):
+            with self.assertRaises(urllib.error.HTTPError, msg=newurl) as caught:
+                self.follow(newurl)
+            self.assertIn("refusing a redirect", caught.exception.msg)
+            self.assertNotIn("?", caught.exception.msg)  # a signed query is not echoed
+
+    def test_a_refused_redirect_is_not_retried_and_at_most_three_are_followed(self):
+        self.assertEqual(install_tools.RedirectPolicy.max_redirections, 3)
+        calls = []
+
+        class Opener:
+            def open(self, url, timeout):
+                calls.append(url)
+                raise urllib.error.HTTPError(url, 302, "refusing a redirect", {}, None)
+
+        with (
+            mock.patch.object(install_tools, "opener", return_value=Opener()),
+            mock.patch.object(install_tools.time, "sleep") as sleep,
+            tempfile.TemporaryDirectory() as tmp,
+            self.assertRaises(urllib.error.HTTPError),
+        ):
+            install_tools.download("https://github.com/o/r/x", pathlib.Path(tmp) / "f")
+        self.assertEqual(len(calls), 1)
+        sleep.assert_not_called()
+
+    def test_download_hashes_what_the_opener_returns(self):
+        class Response(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+        class Opener:
+            def open(self, url, timeout):
+                return Response(b"payload")
+
+        with (
+            mock.patch.object(install_tools, "opener", return_value=Opener()),
+            tempfile.TemporaryDirectory() as tmp,
+        ):
+            dest = pathlib.Path(tmp) / "f"
+            digest = install_tools.download("https://github.com/o/r/x", dest)
+            self.assertEqual(digest, hashlib.sha256(b"payload").hexdigest())
+            self.assertEqual(dest.read_bytes(), b"payload")
+
+
 class TemplateTests(unittest.TestCase):
     EXTRA_KEYS = frozenset({
         "REPO_NAME", "REPO_DESCRIPTION", "REPO_PURPOSE", "DEFAULT_BRANCH", "BASE_REMOTE", "PY_DIR", "JS_DIR",
@@ -583,6 +684,34 @@ class TemplateTests(unittest.TestCase):
             text = path.read_text(encoding="utf-8")
             self.assertRegex(text, r"(?m)^repos:$", path.name)
             self.assertRegex(text, r"(?m)^  - repo: ", path.name)
+
+    def test_pixi_lock_workflow_finds_the_same_pyproject_manifests_as_the_detector(
+        self,
+    ):
+        text = (SKILL / "assets" / "github" / "workflows" / "pixi-lock.yml").read_text(
+            encoding="utf-8"
+        )
+        match = re.search(r"grep (-\w+) '([^']+)' \{\}", text)
+        self.assertIsNotNone(match)
+        for content, expected in {
+            "[tool.pixi.workspace]\nchannels = []\n": True,
+            '[tool.pixi]\nworkspace = { channels = ["conda-forge"] }\n': True,
+            '[project]\nname = "x"\n': False,
+            "[tool.pixie]\nx = 1\n": False,
+        }.items():
+            with tempfile.TemporaryDirectory() as tmp:
+                path = pathlib.Path(tmp) / "pyproject.toml"
+                path.write_text(content, encoding="utf-8")
+                found = subprocess.run(
+                    ["grep", match.group(1), match.group(2), str(path)],
+                    capture_output=True,
+                    check=False,
+                ).returncode
+                detected = bool(
+                    detect.scan(pathlib.Path(tmp), use_git=False)["pixi-in-pyproject"]
+                )
+            self.assertEqual(found == 0, expected, content)
+            self.assertEqual(detected, expected, content)
 
     def test_json_and_workflow_assets_parse(self):
         json.loads(

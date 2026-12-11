@@ -69,6 +69,10 @@ TEMPLATE_RE = re.compile(
     r"\{\{.*?\}\}|\{%.*?%\}"
 )  # GitHub/Jinja expressions: !cancelled(), not x
 TAG_RE = re.compile(r"(?:^|[\s\[{,:])(!!?[A-Za-z][A-Za-z0-9_./:-]*)")
+JS_TEST_RE = re.compile(
+    r"\.(test|spec)\.[cm]?[jt]sx?$|(^|/)__tests__/.*\.[cm]?[jt]sx?$"
+)
+KEY_PREFIX_RE = re.compile(r"^\s*(?:-\s+)*")
 BLOCK_RE = re.compile(r"(?::|^\s*-)\s*(?:![^\s]+\s+)?(?:&\S+\s+)?[|>][+-]?[0-9]?\s*$")
 
 
@@ -120,8 +124,13 @@ def yaml_custom_tags(text):
             if tag.startswith("!!") and tag[2:] in CORE_TAGS:
                 continue
             tags.add(tag)
-        if BLOCK_RE.search(code):
+        block = BLOCK_RE.search(code)
+        if block:
+            # `- key: |` is a mapping key inside a sequence item: its text is indented past
+            # the key's column, so a sibling key at that column ends the block scalar.
             block_indent = indent
+            if code[block.start()] == ":":
+                block_indent = len(KEY_PREFIX_RE.match(code).group(0))
     return tags
 
 
@@ -276,9 +285,7 @@ def scan(root, use_git=True):
     result["node-dirs"] = [n["dir"] for n in node]
     result["node"] = {n["dir"]: n for n in node}
     # An installed runner does not mean there are tests: with none, jest exits 1.
-    result["js-tests"] = any(
-        re.search(r"\.(test|spec)\.[cm]?[jt]sx?$|/__tests__/", f) for f in files
-    )
+    result["js-tests"] = any(JS_TEST_RE.search(f) for f in files)
 
     result["containerfiles"] = paths(
         lambda f, n: (

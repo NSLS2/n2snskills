@@ -21,23 +21,27 @@ Usage: check_action_pins.py [--pixi-version vX.Y.Z] [REPO_DIR]   (default: .)
 2. Every ``uses: owner/repo@<40-hex SHA>  # vX.Y.Z`` is looked up on GitHub: the
    tag in the comment must point to that SHA (a wrong comment, or a tag that
    has moved, is reported). Comments that are not a version (``# pinned by
-   hand``) are skipped. Queries api.github.com (GH_TOKEN is used if set).
+   hand``) are skipped. A repository that GitHub redirects (renamed or
+   transferred) is reported, with its new name; any other redirect is not
+   followed and makes the check unverified. Queries api.github.com through the
+   shared library (GH_TOKEN, or the sandbox's read-only GitHub token, is used
+   if present).
 
 Read-only; writes nothing. Exit status: 0 everything matches, 1 a mismatch was
 found, 2 a lookup failed or something could not be verified (fail closed: an
-unverified pin or requirement is never reported as fine). Uses only the standard library.
+unverified pin or requirement is never reported as fine). Uses only the standard
+library and the shared library skills/_lib/n2sn_skills.py.
 """
 
-import json
 import os
 import re
 import sys
 import tomllib
-import urllib.error
-import urllib.request
 from pathlib import Path
+from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import http_json
 import production_pixi as production_script
 
 USES_RE = re.compile(
@@ -55,27 +59,40 @@ PRODUCTION_RE = re.compile(r"^v[0-9]+\.[0-9]+\.[0-9]+$")
 SKIP_DIRS = {".git", ".pixi", ".tools", "node_modules", ".venv"}
 
 
+class Renamed(NamedTuple):
+    """The action's repository was renamed or transferred: `sha` is what the tag
+    points to under its current name `current`."""
+
+    sha: str | None
+    current: str
+
+
 def api(path):
-    headers = {"Accept": "application/vnd.github+json"}
-    token = os.environ.get("GH_TOKEN")
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
-    request = urllib.request.Request(f"https://api.github.com/{path}", headers=headers)
-    with urllib.request.urlopen(request, timeout=20) as response:
-        return json.load(response)
+    return http_json.get_json(f"https://api.github.com/{path}", github=True)
 
 
-def resolve_tag(repo, tag):
+def tag_commit(repo, tag):
     """Commit SHA a tag points to (annotated tags are dereferenced), or None if absent."""
     try:
         obj = api(f"repos/{repo}/git/ref/tags/{tag}")["object"]
         if obj["type"] == "tag":
             obj = api(f"repos/{repo}/git/tags/{obj['sha']}")["object"]
         return obj["sha"]
-    except urllib.error.HTTPError as exc:
-        if exc.code == 404:
-            return None
-        raise
+    except http_json.NotFound:
+        return None
+
+
+def resolve_tag(repo, tag):
+    """Commit SHA a tag points to, or None if there is no such tag. A repository
+    GitHub redirects (renamed or transferred) gives a Renamed with the SHA under
+    its current name. Any other redirect is not followed and raises Moved."""
+    try:
+        return tag_commit(repo, tag)
+    except http_json.Moved as moved:
+        current = http_json.renamed_to(moved)
+        if current is None:
+            raise
+        return Renamed(tag_commit(current, tag), current)
 
 
 def production_pixi(override=None):
@@ -285,8 +302,14 @@ def check(root, resolve=None):
             cache[key] = resolve(repo, token)
         actual = cache[key]
         checked += 1
+        where = f"{path.relative_to(root)}:{number}"
+        if isinstance(actual, Renamed):
+            mismatches.append(
+                f"{where}: {repo} was renamed or moved to {actual.current}; update the"
+                f" action's name (an old name can be taken over by someone else)"
+            )
+            actual = actual.sha
         if actual != sha:
-            where = f"{path.relative_to(root)}:{number}"
             if actual is None:
                 mismatches.append(
                     f"{where}: {repo}@{sha[:12]} is labelled {token}, but {repo} has no tag {token}"
@@ -317,7 +340,7 @@ def main(argv):
         production = production_pixi(override)
         problems = check_pixi(root, production, unverified)
         mismatches, checked = check(root)
-    except (urllib.error.URLError, TimeoutError, KeyError, ValueError) as exc:
+    except (OSError, LookupError, ValueError) as exc:
         print(f"check_action_pins.py: lookup failed: {exc}", file=sys.stderr)
         return 2
     problems += mismatches

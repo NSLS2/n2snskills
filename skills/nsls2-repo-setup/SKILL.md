@@ -114,6 +114,11 @@ Check for:
   ([references/pre-commit.md](references/pre-commit.md#secrets-in-ci)).
 - A pinned action whose version comment names a tag that points to a different
   commit (`check_action_pins.py` exits 1): correct the comment or the pin.
+- A pinned action whose repository GitHub redirects, because it was renamed or
+  transferred (`check_action_pins.py` exits 1 and names the new owner/name):
+  update the `uses:` name and re-pin. An old name can be registered again by
+  someone else. A redirect it cannot explain makes the check unverified
+  (exit 2); redirects are never followed.
 - A `pixi-version:` that is not the production pixi, or a `requires-pixi` that
   is missing, admits pixi below `0.82.1` or excludes the production pixi (all
   reported by `check_action_pins.py`): set every workflow to the production

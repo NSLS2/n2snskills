@@ -10,18 +10,21 @@ Usage: pin_release_tools.py TOOL [TOOL ...] > tools.json
 
 Looks up the latest GitHub release of each tool (never a remembered version) and
 takes the SHA-256 of every platform's download from the release API's own
-``digest`` field. Read-only: it queries api.github.com (GH_TOKEN is used if set)
-and writes nothing but its standard output. Fails closed: if a release, a
-download or a digest is missing, it prints nothing on stdout and exits 1.
-Uses only the standard library.
+``digest`` field. Read-only: it queries api.github.com through the shared library
+(GH_TOKEN, or the sandbox's read-only GitHub token, is used if present) and writes
+nothing but its standard output. Fails closed: if a release, a download or a
+digest is missing, or GitHub redirects a repository (renamed: update CATALOG), it
+prints nothing on stdout and exits 1. Uses only the standard library and the
+shared library skills/_lib/n2sn_skills.py.
 """
 
 import json
-import os
 import re
 import sys
-import urllib.error
-import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import http_json
 
 PLATFORMS = ("linux-64", "linux-aarch64", "osx-64", "osx-arm64")
 
@@ -65,18 +68,17 @@ VERSION_RE = re.compile(r"^v?[0-9]+(\.[0-9]+)*$")
 
 
 def api(path):
-    headers = {"Accept": "application/vnd.github+json"}
-    token = os.environ.get("GH_TOKEN")
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
-    request = urllib.request.Request(f"https://api.github.com/{path}", headers=headers)
-    with urllib.request.urlopen(request, timeout=20) as response:
-        return json.load(response)
+    return http_json.get_json(f"https://api.github.com/{path}", github=True)
 
 
 def pin(name):
     spec = CATALOG[name]
-    release = api(f"repos/{spec['repo']}/releases/latest")
+    try:
+        release = api(f"repos/{spec['repo']}/releases/latest")
+    except http_json.Moved as moved:
+        current = http_json.renamed_to(moved)
+        hint = f"it is now {current}: update CATALOG" if current else str(moved)
+        raise ValueError(f"{name}: {spec['repo']} was moved; {hint}") from moved
     tag = release["tag_name"]
     if not VERSION_RE.match(tag):
         raise ValueError(f"{name}: unexpected release tag {tag!r}")
@@ -109,7 +111,7 @@ def main(argv):
         return 2
     try:
         tools = {name: pin(name) for name in argv}
-    except (ValueError, KeyError, urllib.error.URLError, TimeoutError) as exc:
+    except (OSError, LookupError, ValueError) as exc:
         print(f"pin_release_tools.py: lookup failed: {exc}", file=sys.stderr)
         return 1
     json.dump({"tools": tools}, sys.stdout, indent=2)

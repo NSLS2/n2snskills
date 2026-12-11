@@ -3,7 +3,8 @@
 Each tool in scripts/tools.json is downloaded from its official GitHub
 release, verified against the SHA-256 pinned there, and installed into
 ``.tools/bin`` (git-ignored). Nothing is executed or extracted before the
-checksum matches.
+checksum matches. A download follows at most 3 redirects, over HTTPS, to
+github.com and *.githubusercontent.com only.
 
 Usage: install_tools.py [TOOL ...]   (default: every tool in tools.json)
 
@@ -26,6 +27,7 @@ import tarfile
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Iterator
 from pathlib import Path
@@ -40,6 +42,11 @@ TIMEOUT_SECONDS = 60
 MAX_ATTEMPTS = 4
 CHUNK_SIZE = 1024 * 1024
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+MAX_REDIRECTS = 3
+# GitHub release downloads redirect to its asset hosts; nothing else is followed.
+REDIRECT_HOST_RE = re.compile(
+    r"^(github\.com|[a-z0-9-]+(\.[a-z0-9-]+)*\.githubusercontent\.com)$"
+)
 
 
 class Asset(NamedTuple):
@@ -84,11 +91,36 @@ def platform_key() -> str:
     raise SystemExit(f"Unsupported platform: {system} {machine}")
 
 
+class RedirectPolicy(urllib.request.HTTPRedirectHandler):
+    """Follow at most MAX_REDIRECTS redirects, only over HTTPS and only to GitHub's hosts."""
+
+    max_redirections = MAX_REDIRECTS
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        target = urllib.parse.urlsplit(newurl)
+        if target.scheme != "https" or not REDIRECT_HOST_RE.match(
+            (target.hostname or "").lower()
+        ):
+            raise urllib.error.HTTPError(
+                req.full_url,
+                code,
+                f"refusing a redirect to {newurl.split('?')[0]}",
+                headers,
+                fp,
+            )
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def opener() -> urllib.request.OpenerDirector:
+    return urllib.request.build_opener(RedirectPolicy)
+
+
 def download(url: str, dest: Path) -> str:
     """Download ``url`` to ``dest`` and return its SHA-256 hex digest.
 
     Retries connection errors, timeouts and 5xx/429 responses with exponential
-    backoff; any other HTTP error fails immediately.
+    backoff; any other HTTP error fails immediately. Redirects are limited by
+    RedirectPolicy.
     """
     if not url.startswith("https://"):
         raise ValueError(f"Refusing to download over a non-HTTPS URL: {url}")
@@ -96,7 +128,7 @@ def download(url: str, dest: Path) -> str:
         digest = hashlib.sha256()
         try:
             with (
-                urllib.request.urlopen(url, timeout=TIMEOUT_SECONDS) as response,
+                opener().open(url, timeout=TIMEOUT_SECONDS) as response,
                 dest.open("wb") as out,
             ):
                 while chunk := response.read(CHUNK_SIZE):

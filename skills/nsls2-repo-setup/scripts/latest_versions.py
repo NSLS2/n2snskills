@@ -9,8 +9,9 @@ Output is PLACEHOLDER=value lines (for example REV_GITLEAKS=v8.30.1). Read-only:
 it queries the public GitHub, anaconda.org, nodejs.org and npm registry APIs and
 never writes anything. It fails closed: if any lookup fails or returns an empty or malformed
 value, it exits 1 and prints nothing on stdout, so a partial or empty set of
-KEY=VALUE lines is never emitted. GH_TOKEN, when set, raises the GitHub rate
-limit and is sent only to api.github.com.
+KEY=VALUE lines is never emitted. A GitHub token (GH_TOKEN, or the sandbox's
+read-only token) raises the rate limit and is sent only to api.github.com. A redirect
+is never followed: it fails the lookup, and names the repository's new name.
 
 PIXI_VERSION is the exception: CI must run the pixi NSLS-II runs in production,
 not the newest release (see production_pixi.py).
@@ -19,14 +20,12 @@ not the newest release (see production_pixi.py).
 from __future__ import annotations
 
 import http.client
-import json
-import os
 import re
 import sys
-import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import http_json
 import production_pixi as production_script
 
 TIMEOUT = 20
@@ -46,15 +45,7 @@ class LookupFailed(Exception):
 
 
 def get_json(url: str, github: bool = False):
-    headers = {"Accept": "application/json"}
-    token = os.environ.get("GH_TOKEN")
-    if github:
-        headers["Accept"] = "application/vnd.github+json"
-        if token:
-            headers["Authorization"] = f"Bearer {token}"
-    request = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
-        return json.load(response)
+    return http_json.get_json(url, github=github, timeout=TIMEOUT)
 
 
 def gh_api(path: str):
@@ -124,12 +115,24 @@ def main() -> int:
 
     def lookup(key: str, kind: str, func, *args) -> None:
         nonlocal value
+        reason = ""
         try:
             candidate = func(*args)
-        except (OSError, http.client.HTTPException, ValueError, LookupError, TypeError):
+        except (
+            OSError,
+            http.client.HTTPException,
+            ValueError,
+            LookupError,
+            TypeError,
+        ) as exc:
             candidate = None
+            reason = f": {exc or type(exc).__name__}"
+            if isinstance(exc, http_json.Moved):
+                current = http_json.renamed_to(exc)
+                if current:
+                    reason += f" (the repository is now {current})"
         if not isinstance(candidate, str) or not re.match(PATTERNS[kind], candidate):
-            sys.stderr.write(f"latest_versions.py: lookup failed for {key}\n")
+            sys.stderr.write(f"latest_versions.py: lookup failed for {key}{reason}\n")
             raise SystemExit(1)
         value = candidate
         results.append(f"{key}={value}")
