@@ -81,6 +81,23 @@ class YamlTagTests(unittest.TestCase):
         )
         self.assertEqual(detect.yaml_custom_tags(text), set())
 
+    def test_verbatim_tags_are_custom_unless_they_are_core(self):
+        custom = "!<tag:example.org,2026:custom>"
+        self.assertEqual(detect.yaml_custom_tags(f"v: {custom} text\n"), {custom})
+        self.assertEqual(detect.yaml_custom_tags(f"- {custom} x\n"), {custom})
+        self.assertEqual(detect.yaml_custom_tags("v: !<!local> x\n"), {"!<!local>"})
+        self.assertEqual(
+            detect.yaml_custom_tags("v: !<tag:yaml.org,2002:str> text\n"), set()
+        )
+        self.assertEqual(
+            detect.yaml_custom_tags("v: !<tag:yaml.org,2002:python/object> x\n"),
+            {"!<tag:yaml.org,2002:python/object>"},
+        )
+        self.assertEqual(detect.yaml_custom_tags(f"v: '{custom} text'\n"), set())
+        self.assertEqual(
+            detect.yaml_custom_tags(f"v: {custom} |\n  !vault text\nw: 1\n"), {custom}
+        )
+
     def test_a_block_scalar_in_a_sequence_item_ends_at_its_key_column(self):
         text = "- shell: |\n    echo hi\n  vars:\n    pw: !vault |\n      $A\n"
         self.assertEqual(detect.yaml_custom_tags(text), {"!vault"})
@@ -568,8 +585,8 @@ class DownloadRedirectTests(unittest.TestCase):
             self.assertIn("refusing a redirect", caught.exception.msg)
             self.assertNotIn("?", caught.exception.msg)  # a signed query is not echoed
 
-    def test_a_refused_redirect_is_not_retried_and_at_most_three_are_followed(self):
-        self.assertEqual(install_tools.RedirectPolicy.max_redirections, 3)
+    def test_a_refused_redirect_is_not_retried(self):
+        self.assertEqual(install_tools.MAX_REDIRECTS, 3)
         calls = []
 
         class Opener:
@@ -586,6 +603,35 @@ class DownloadRedirectTests(unittest.TestCase):
             install_tools.download("https://github.com/o/r/x", pathlib.Path(tmp) / "f")
         self.assertEqual(len(calls), 1)
         sleep.assert_not_called()
+
+    def test_every_hop_counts_even_when_the_destination_repeats(self):
+        handler = install_tools.RedirectPolicy()
+        a = "https://objects.githubusercontent.com/a"
+        b = "https://objects.githubusercontent.com/b"
+        for chain in ([a, a, a, a], [a, a, b, b], [a, b, a, b]):
+            request = urllib.request.Request("https://github.com/o/r/x")
+            followed = 0
+            with self.assertRaises(urllib.error.HTTPError, msg=chain) as caught:
+                for newurl in chain:
+                    request = handler.redirect_request(
+                        request, io.BytesIO(), 302, "Found", {}, newurl
+                    )
+                    followed += 1
+            self.assertEqual(followed, 3, chain)
+            self.assertIn("more than 3 redirects", caught.exception.msg)
+
+    def test_three_redirects_are_followed(self):
+        handler = install_tools.RedirectPolicy()
+        request = urllib.request.Request("https://github.com/o/r/x")
+        for newurl in (
+            "https://github.com/o/r/y",
+            "https://objects.githubusercontent.com/z",
+            "https://github.com/o/r/w",
+        ):
+            request = handler.redirect_request(
+                request, io.BytesIO(), 302, "Found", {}, newurl
+            )
+        self.assertEqual(request.hops, 3)
 
     def test_download_hashes_what_the_opener_returns(self):
         class Response(io.BytesIO):
@@ -698,6 +744,9 @@ class TemplateTests(unittest.TestCase):
             '[tool.pixi]\nworkspace = { channels = ["conda-forge"] }\n': True,
             '[project]\nname = "x"\n': False,
             "[tool.pixie]\nx = 1\n": False,
+            "  [tool.pixi.workspace]\nchannels = []\n": True,
+            "\t[tool.pixi]\nworkspace = {}\n": True,
+            '[project]\nx = "[tool.pixi.fake]"\n': False,
         }.items():
             with tempfile.TemporaryDirectory() as tmp:
                 path = pathlib.Path(tmp) / "pyproject.toml"

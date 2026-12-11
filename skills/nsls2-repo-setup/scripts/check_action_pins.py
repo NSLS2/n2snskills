@@ -48,7 +48,10 @@ USES_RE = re.compile(
     r"^\s*(?:-\s*)?uses:\s*['\"]?([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)(/[^@\s'\"]*)?@([0-9a-f]{40})['\"]?\s*(?:#\s*(.*?))?\s*$"
 )
 VERSION_RE = re.compile(r"^v?[0-9]+(\.[0-9]+)*$")
-PIXI_VERSION_RE = re.compile(r"^\s*pixi-version:\s*['\"]?([^\s'\"#]+)['\"]?")
+PIXI_VERSION_RE = re.compile(
+    r"""^\s*pixi-version:\s*(?:"([^"]*)"|'([^']*)'|([^\s#'"]*))\s*(?:#.*)?$"""
+)
+SETUP_PIXI_RE = re.compile(r"^(\s*)(-\s+)?uses:\s*['\"]?prefix-dev/setup-pixi@")
 REQUIRES_LINE_RE = re.compile(r"^\s*requires-pixi\s*=")
 TERM_RE = re.compile(r"(>=|<=|==|!=|~=|>|<)\s*([0-9]+(?:\.[0-9]+)*)")
 # The first pixi release without the known vulnerabilities (the emSign CA
@@ -196,6 +199,48 @@ def manifest_requirement(path):
     return spec, line
 
 
+def pixi_version_problems(where, lines, production):
+    """The pixi-version lines that are not the production version (an empty value
+    counts: setup-pixi then installs the latest pixi), and the setup-pixi steps
+    that have no pixi-version at all."""
+    problems = []
+    for number, line in enumerate(lines, 1):
+        match = PIXI_VERSION_RE.match(line)
+        if match is None:
+            continue
+        value = next(group for group in match.groups() if group is not None)
+        if value == "":
+            problems.append(
+                f"{where}:{number}: pixi-version is empty (setup-pixi then installs the"
+                f" latest pixi), but NSLS-II production runs {production}"
+            )
+        elif value != production:
+            problems.append(
+                f"{where}:{number}: pixi-version is {value},"
+                f" but NSLS-II production runs {production}"
+            )
+    for number, line in enumerate(lines, 1):
+        step = SETUP_PIXI_RE.match(line)
+        if step is None:
+            continue
+        column = len(step.group(1)) + len(
+            step.group(2) or ""
+        )  # where the step's keys start
+        block = []
+        for later in lines[number:]:
+            if not later.strip() or later.lstrip().startswith("#"):
+                continue
+            if len(later) - len(later.lstrip()) < column:
+                break
+            block.append(later)
+        if not any(PIXI_VERSION_RE.match(later) for later in block):
+            problems.append(
+                f"{where}:{number}: this setup-pixi step has no pixi-version (it installs"
+                f" the latest pixi); set it to {production}"
+            )
+    return problems
+
+
 def check_pixi(root, production, unverified=None):
     """Return the pixi-version and requires-pixi problems under root. Requirements
     this check cannot evaluate are added to `unverified` (a list) when it is given."""
@@ -212,13 +257,9 @@ def check_pixi(root, production, unverified=None):
     )
     for path in workflows:
         text = path.read_text(encoding="utf-8", errors="replace")
-        for number, line in enumerate(text.splitlines(), 1):
-            match = PIXI_VERSION_RE.match(line)
-            if match and match.group(1) != production:
-                problems.append(
-                    f"{path.relative_to(root)}:{number}: pixi-version is {match.group(1)},"
-                    f" but NSLS-II production runs {production}"
-                )
+        problems += pixi_version_problems(
+            str(path.relative_to(root)), text.splitlines(), production
+        )
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
         for name in sorted(filenames):

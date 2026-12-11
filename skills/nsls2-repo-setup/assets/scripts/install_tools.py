@@ -92,11 +92,22 @@ def platform_key() -> str:
 
 
 class RedirectPolicy(urllib.request.HTTPRedirectHandler):
-    """Follow at most MAX_REDIRECTS redirects, only over HTTPS and only to GitHub's hosts."""
+    """Follow at most MAX_REDIRECTS redirects in all, only over HTTPS and only to GitHub's hosts.
 
-    max_redirections = MAX_REDIRECTS
+    urllib's own limits count distinct URLs (and four visits to one URL), not hops,
+    so each redirected request carries its own hop count.
+    """
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
+        hops = getattr(req, "hops", 0) + 1
+        if hops > MAX_REDIRECTS:
+            raise urllib.error.HTTPError(
+                req.full_url,
+                code,
+                f"refusing a redirect: more than {MAX_REDIRECTS} redirects",
+                headers,
+                fp,
+            )
         target = urllib.parse.urlsplit(newurl)
         if target.scheme != "https" or not REDIRECT_HOST_RE.match(
             (target.hostname or "").lower()
@@ -108,7 +119,10 @@ class RedirectPolicy(urllib.request.HTTPRedirectHandler):
                 headers,
                 fp,
             )
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
+        redirected = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if redirected is not None:
+            redirected.hops = hops
+        return redirected
 
 
 def opener() -> urllib.request.OpenerDirector:

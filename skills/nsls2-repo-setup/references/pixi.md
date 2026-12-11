@@ -20,7 +20,7 @@ called `pixi.toml` for another purpose, stop and ask.
 Find the manifest before choosing a row:
 
 ```bash
-ls pixi.toml 2>/dev/null; grep -n '^\[tool\.pixi' pyproject.toml 2>/dev/null
+ls pixi.toml 2>/dev/null; grep -nE '^[[:space:]]*\[tool\.pixi' pyproject.toml 2>/dev/null
 ```
 
 pixi uses `pixi.toml` when it exists and otherwise `pyproject.toml` with

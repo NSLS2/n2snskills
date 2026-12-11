@@ -41,7 +41,7 @@ jobs:
           mapfile -d '' manifests < <(
             find . \( -name .pixi -o -name .git -o -name node_modules \) -prune -o \
               \( -name pixi.toml -o \
-                -name pyproject.toml -exec grep -Eq '^\[tool\.pixi(\.|\])' {} \; \) -print0
+                -name pyproject.toml -exec grep -Eq '^[[:space:]]*\[tool\.pixi(\.|\])' {} \; \) -print0
           )
           if [[ ${#manifests[@]} -eq 0 ]]; then
             echo "No pixi manifest found" >&2

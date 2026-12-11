@@ -68,7 +68,10 @@ COMMENT_RE = re.compile(r"(^|\s)#.*$")
 TEMPLATE_RE = re.compile(
     r"\{\{.*?\}\}|\{%.*?%\}"
 )  # GitHub/Jinja expressions: !cancelled(), not x
-TAG_RE = re.compile(r"(?:^|[\s\[{,:])(!!?[A-Za-z][A-Za-z0-9_./:-]*)")
+TAG_RE = re.compile(
+    r"(?:^|[\s\[{,:])(!<[^>\s]+>|!!?[A-Za-z][A-Za-z0-9_./:-]*)"
+)  # shorthand (!vault, !!python/x) or verbatim (!<tag:example.org,2026:x>)
+YAML_CORE_PREFIX = "tag:yaml.org,2002:"
 JS_TEST_RE = re.compile(
     r"\.(test|spec)\.[cm]?[jt]sx?$|(^|/)__tests__/.*\.[cm]?[jt]sx?$"
 )
@@ -122,6 +125,11 @@ def yaml_custom_tags(text):
         for match in TAG_RE.finditer(code):
             tag = match.group(1)
             if tag.startswith("!!") and tag[2:] in CORE_TAGS:
+                continue
+            if tag.startswith("!<") and (
+                tag[2:-1].removeprefix(YAML_CORE_PREFIX) in CORE_TAGS
+                and tag[2:-1].startswith(YAML_CORE_PREFIX)
+            ):
                 continue
             tags.add(tag)
         block = BLOCK_RE.search(code)
@@ -196,7 +204,7 @@ def scan(root, use_git=True):
     pyproject_pixi = [
         f
         for f in paths(lambda f, n: n == "pyproject.toml")
-        if re.search(r"^\[tool\.pixi[.\]]", read(root, f), re.MULTILINE)
+        if re.search(r"^[ \t]*\[tool\.pixi[.\]]", read(root, f), re.MULTILINE)
     ]
     manifests += pyproject_pixi
     result["pixi-manifests"] = [

@@ -226,6 +226,53 @@ class PixiVersionAuditTests(unittest.TestCase):
             self.assertIn("x.yml:3", problems[0])
             self.assertIn("production runs v1.2.3", problems[0])
 
+    def test_an_empty_pixi_version_is_reported_as_unpinned(self):
+        for value in ("", '""', "''", "# production", '"" # production'):
+            problems = self.audit(self.workflow(value))
+            self.assertEqual(len(problems), 1, value)
+            self.assertIn("x.yml:3: pixi-version is empty", problems[0])
+            self.assertIn("installs the latest pixi", problems[0])
+
+    def setup_pixi(self, with_block, dash=True):
+        head = "      - name: Setup\n        uses:" if dash else "      - uses:"
+        return {
+            ".github/workflows/ci.yml": (
+                "jobs:\n  a:\n    steps:\n"
+                f"{head} prefix-dev/setup-pixi@{'a' * 40} # v0.11.3\n"
+                f"{with_block}"
+                "      - name: Next\n        uses: actions/checkout@v4\n"
+                "        with:\n          pixi-version: v1.2.3\n"
+            )
+        }
+
+    def test_a_setup_pixi_step_without_pixi_version_is_reported(self):
+        for dash in (True, False):
+            problems = self.audit(self.setup_pixi("", dash=dash))
+            self.assertEqual(len(problems), 1, dash)
+            self.assertIn("this setup-pixi step has no pixi-version", problems[0])
+            self.assertIn("set it to v1.2.3", problems[0])
+            self.assertIn("ci.yml:5" if dash else "ci.yml:4", problems[0])
+
+    def test_a_pixi_version_in_another_step_does_not_count(self):
+        problems = self.audit(
+            self.setup_pixi("        with:\n          cache: false\n")
+        )
+        self.assertEqual(len(problems), 1)
+        self.assertIn("has no pixi-version", problems[0])
+
+    def test_a_setup_pixi_step_with_the_production_version_passes(self):
+        block = "        with:\n          # the production pixi\n\n          pixi-version: v1.2.3\n"
+        for dash in (True, False):
+            self.assertEqual(self.audit(self.setup_pixi(block, dash=dash)), [], dash)
+
+    def test_each_unpinned_setup_pixi_step_is_reported_once(self):
+        step = f"      - uses: prefix-dev/setup-pixi@{'a' * 40}\n"
+        files = {".github/workflows/ci.yml": "steps:\n" + step + step}
+        problems = self.audit(files)
+        self.assertEqual(len(problems), 2)
+        self.assertIn("ci.yml:2", problems[0])
+        self.assertIn("ci.yml:3", problems[1])
+
     def test_requirements_that_allow_production_and_exclude_the_floor_pass(self):
         for spec in (
             ">=0.82.1",

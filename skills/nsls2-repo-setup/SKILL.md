@@ -63,7 +63,7 @@ Then the rest:
 cd <repo>
 ls -a; ls .github/workflows 2>/dev/null
 cat .pre-commit-config.yaml pixi.toml 2>/dev/null
-grep -n '^\[tool\.pixi' pyproject.toml 2>/dev/null   # pixi manifest inside pyproject?
+grep -nE '^[[:space:]]*\[tool\.pixi' pyproject.toml 2>/dev/null   # pixi manifest inside pyproject?
 git check-ignore -v pixi.lock; git ls-files pixi.lock   # lock ignored or untracked?
 ls pyproject.toml uv.lock requirements*.txt environment*.yml package.json 2>/dev/null
 git ls-files | sed 's/.*\.//' | sort | uniq -c | sort -rn | head   # file types
