@@ -59,6 +59,11 @@ SCRIPTS = [
            "OBS_TOKEN_SUBPATH", "OBS_TOKEN_HELPER", "TEMPO_ROLE=Traces.Read\n" + COMMON, "Token rejected"),
     Script("flow", "neteng-flow/scripts/flow.py", ["health"], "KIBANA_NETENG_URL", "https://kibana.example.nsls2.bnl.gov",
            "OBS_TOKEN_SUBPATH", "OBS_TOKEN_HELPER", "KIBANA_NETENG_ROLE=Logs.Read\n" + COMMON, "Token rejected"),
+    Script("azure", "azure-read/scripts/azure_read.py", ["status"], "AZURE_API_URL", "https://arm.example.nsls2.bnl.gov",
+           "OBS_TOKEN_SUBPATH", "OBS_TOKEN_HELPER",
+           "AZURE_LOGS_API_URL=https://logs.example.nsls2.bnl.gov\nGRAPH_API_URL=https://graph.example.nsls2.bnl.gov\n"
+           "AZURE_API_ROLE=Azure.Read\nAZURE_SUBSCRIPTION_ID=00000000-1111-2222-3333-444444444444\n" + COMMON,
+           "Token rejected"),
     Script("docs", "n2sn-docs/scripts/n2sn_docs.py", ["toc"], "DOCS_API_URL", "https://docs.example.bnl.gov",
            "DOCS_TOKEN_SUBPATH", "DOCS_TOKEN_HELPER", "DOCS_TOKEN_SUBPATH=docs/token\nDOCS_TOKEN_HELPER=token-helper.sh\n",
            "Not authenticated"),
