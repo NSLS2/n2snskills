@@ -38,6 +38,20 @@ do not reuse versions from memory. The exception is the pixi version: CI uses
 exactly the pixi the facility runs in production (see the nsls2-repo-setup
 skill), never a newer or an older one.
 
+## Tests
+
+Run the tests that cover what you changed (the commands are in Project notes)
+and fix every failure. Two rules for the tests you write:
+
+- **A test for a fix fails without the fix.** Take the fix out, run the test
+  and see it fail, then put the fix back. A test that passes either way does
+  not protect the fix.
+- **No test waits for a production interval** (a poll, a retry delay, a
+  timeout). Fake the clock (`vi.useFakeTimers()`, `jest.useFakeTimers()`, an
+  injected clock or sleep in Python) or give the code a short interval, and
+  keep any real wait short and bounded: real waits make a test slow, and flaky
+  on a busy runner.
+
 ## Project notes
 
 __PROJECT_NOTES__

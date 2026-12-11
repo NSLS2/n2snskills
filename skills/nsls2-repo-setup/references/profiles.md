@@ -47,7 +47,9 @@ shows the need: `toml-taplo`, `editorconfig` (when `.editorconfig` exists),
   CLI's `--help`; for JavaScript or TypeScript a test in the runner the project
   already uses, or else the Jest setup in [jest.md](jest.md) with its example
   test. Never an empty test or `assert True`: it must exercise the code. If the
-  user declines, add no test job and say so.
+  user declines, add no test job and say so. The tests you add follow the two
+  rules in the Tests section of `AGENTS.md`: a test for a fix fails without the
+  fix, and no test waits for a production interval.
 - Type checks and builds are separate jobs, so a failure names its cause.
   Jest and Biome do not check types: `tsc --noEmit` does.
 - JavaScript and TypeScript are linted and formatted with Biome. A repository
