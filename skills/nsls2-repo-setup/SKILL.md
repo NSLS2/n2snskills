@@ -233,11 +233,13 @@ project** to pixi:
 - New repository: `assets/pixi.toml.new` (project environment plus the
   `dev` lint feature).
 - Already uses pixi: merge the `[feature.dev.*]` sections and the `dev`
-  environment into its existing manifest. That is `pixi.toml`, or
-  `pyproject.toml` when it has `[tool.pixi.*]` tables and there is no
-  `pixi.toml`; then use `[tool.pixi.feature.dev.*]` and
-  `[tool.pixi.environments]`, and never add a `pixi.toml` (it would take
-  precedence and replace the project's manifest).
+  environment into its existing `pixi.toml`.
+- Pixi tables in `pyproject.toml` (`[tool.pixi.*]`, no `pixi.toml`): do not
+  add more. Offer to move them to `pixi.toml` (the recipe is in
+  [references/pixi.md](references/pixi.md)) and migrate only if the user
+  agrees. If they decline, merge into `pyproject.toml` as
+  `[tool.pixi.feature.dev.*]` and `[tool.pixi.environments]`, and do not add
+  a `pixi.toml` (it would take precedence and replace the project's manifest).
 - Every manifest sets `requires-pixi = ">=0.82.1"` or higher (known
   vulnerabilities in older pixi); `scripts/check_action_pins.py` checks it.
 - Uses pip, uv, conda, npm or similar (no `[tool.pixi]` anywhere): keep its

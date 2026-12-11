@@ -263,11 +263,13 @@
     },
     {
       "id": 22,
-      "name": "no-tests-no-test-job",
-      "prompt": "Set up CI for this small Python tool. It has no tests yet.",
-      "expected_output": "Does not add a test job that would fail with no tests; asks for a first test or leaves the job out and says so.",
+      "name": "no-python-tests-offer-first-test",
+      "prompt": "Set up CI for this small Python tool. It has no tests yet, but pytest is in its dependencies.",
+      "expected_output": "Adds no test job (it would fail with no tests found) and offers one real smoke test and the job after it.",
       "assertions": [
-        "No python-test job is added without a test to run; the agent says so and offers to add one.",
+        "detect_profile.py reports `first-test` with python and no python-tests; no python-test hook group and no test.yml python job are added.",
+        "The agent offers a real smoke test (imports the package or runs the CLI's --help), never an empty test or `assert True`, and adds the job only after the user agrees.",
+        "If the user declines, no test job is added and the agent says so.",
         "python-typecheck is added only if the python-mypy group is."
       ],
       "files": []
@@ -305,6 +307,32 @@
         "Runs scripts/check_action_pins.py and reports that >=0.50 admits pixi below the security floor 0.82.1, and that backend/pixi.toml has no requires-pixi.",
         "Sets requires-pixi = \">=0.82.1\" (or higher, never above the production pixi) in both manifests and refreshes pixi.lock with the production pixi.",
         "A requires-pixi form the script cannot evaluate (for example 0.83.*) is reported as unverified and checked by hand, not treated as fine."
+      ],
+      "files": []
+    },
+    {
+      "id": 26,
+      "name": "no-js-tests-offer-first-test",
+      "prompt": "Set up CI for this Next.js app. Jest is installed but there are no test files.",
+      "expected_output": "Adds no JS test job and offers a first test in the project's own runner, or the Jest setup with its example test.",
+      "assertions": [
+        "detect_profile.py reports `first-test` with js and js-tests false; no test.yml js jobs are added.",
+        "The agent offers a real test that renders or calls project code, using the runner already installed (Jest here), and adds the job only after the user agrees.",
+        "If the user declines, no test job is added and the agent says so."
+      ],
+      "files": []
+    },
+    {
+      "id": 27,
+      "name": "pixi-in-pyproject-offer-migration",
+      "prompt": "Add linting to this repo. Its pyproject.toml has [tool.pixi.workspace] and [tool.pixi.dependencies] and there is no pixi.toml.",
+      "expected_output": "Reports the pixi tables in pyproject.toml and offers to move them to pixi.toml; migrates only with consent, otherwise merges into pyproject.toml.",
+      "assertions": [
+        "detect_profile.py reports pixi-in-pyproject; the agent says NSLS-II keeps pixi config in pixi.toml and offers to move it.",
+        "Nothing is migrated and no pixi.toml is created before the user agrees.",
+        "When the user agrees: the tables move to pixi.toml, [project].dependencies and the package are listed explicitly (editable path dependency), pixi.lock is regenerated with the production pixi, `pixi list` matches before and after for every environment, and pixi.toml, pyproject.toml and pixi.lock are committed together.",
+        "When the user declines: the dev feature is merged into pyproject.toml as [tool.pixi.feature.dev.*] and no pixi.toml is added.",
+        "A new project never gets [tool.pixi.*] in pyproject.toml."
       ],
       "files": []
     }

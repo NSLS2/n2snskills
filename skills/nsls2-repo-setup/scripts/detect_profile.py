@@ -17,9 +17,11 @@ files (``git ls-files``; ``--no-git`` walks the directory instead) and prints
                               transformer, linters, npm scripts, Node source
   containerfiles, env-files, html-files, toml-files, shell-files, powershell-files
   pixi-manifests              every pixi manifest, and whether its lock is tracked
+  pixi-in-pyproject           pyproject.toml files that hold pixi tables ([tool.pixi.*])
   yaml-custom-tags            tags such as !vault that check-yaml needs --unsafe for
   profiles                    suggested repository types (see references/profiles.md)
   js-tests                    the repository has JavaScript or TypeScript test files
+  first-test                  languages with code but no tests: offer a first test
   hook-groups, workflows      suggested optional hook groups and workflows
 
 The suggestions are a starting point: confirm them with the user.
@@ -182,11 +184,12 @@ def scan(root, use_git=True):
 
     result = {}
     manifests = paths(lambda f, n: n == "pixi.toml")
-    manifests += [
+    pyproject_pixi = [
         f
         for f in paths(lambda f, n: n == "pyproject.toml")
         if re.search(r"^\[tool\.pixi[.\]]", read(root, f), re.MULTILINE)
     ]
+    manifests += pyproject_pixi
     result["pixi-manifests"] = [
         {
             "manifest": m,
@@ -195,6 +198,7 @@ def scan(root, use_git=True):
         }
         for m in sorted(manifests)
     ]
+    result["pixi-in-pyproject"] = sorted(pyproject_pixi)
 
     py_markers = paths(
         lambda f, n: (
@@ -349,6 +353,12 @@ def scan(root, use_git=True):
         optional.append("editorconfig")
     if result["toml-files"]:
         optional.append("toml-taplo")
+    first_test = []
+    if result["python-project"] and not result["python-tests"]:
+        first_test.append("python")
+    if node and not result["js-tests"]:
+        first_test.append("js")
+    result["first-test"] = first_test
     if not profiles:
         profiles.append("docs")
     result["profiles"] = sorted(set(profiles))

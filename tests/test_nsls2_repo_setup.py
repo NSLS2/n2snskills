@@ -201,12 +201,13 @@ class ScanTests(unittest.TestCase):
         self.assertEqual(result["profiles"], ["nextjs"])
         self.assertIn("test.yml (js jobs)", result["workflows"])
         self.assertTrue(result["js-tests"])
+        self.assertEqual(result["first-test"], [])
         facts = result["node"]["."]
         self.assertEqual(facts["test-runner"], ["jest"])
         self.assertEqual(facts["linters"], ["eslint", "husky"])
         self.assertEqual(facts["lockfile"], "package-lock.json")
 
-    def test_a_js_test_runner_without_test_files_gets_no_job(self):
+    def test_a_js_test_runner_without_test_files_gets_no_job_but_an_offer(self):
         package = {
             "scripts": {"test": "jest"},
             "dependencies": {"next": "14", "react": "18"},
@@ -215,8 +216,9 @@ class ScanTests(unittest.TestCase):
         result = self.scan({"package.json": json.dumps(package)})
         self.assertNotIn("test.yml (js jobs)", result["workflows"])
         self.assertFalse(result["js-tests"])
+        self.assertEqual(result["first-test"], ["js"])
 
-    def test_a_pytest_dependency_without_test_files_gets_no_job(self):
+    def test_a_pytest_dependency_without_test_files_gets_no_job_but_an_offer(self):
         result = self.scan(
             {
                 "pyproject.toml": '[project]\nname = "x"\ndependencies = ["pytest"]\n',
@@ -227,6 +229,31 @@ class ScanTests(unittest.TestCase):
         self.assertFalse(result["python-tests"])
         self.assertNotIn("python-test", result["hook-groups"])
         self.assertNotIn("test.yml (python jobs)", result["workflows"])
+        self.assertEqual(result["first-test"], ["python"])
+
+    def test_no_first_test_is_offered_when_tests_exist_or_there_is_no_code(self):
+        with_tests = self.scan(
+            {
+                "pyproject.toml": '[project]\nname = "x"\n',
+                "src/x/__init__.py": "",
+                "tests/test_x.py": "def test_x():\n    pass\n",
+            }
+        )
+        self.assertEqual(with_tests["first-test"], [])
+        self.assertEqual(self.scan({"README.md": "x\n"})["first-test"], [])
+
+    def test_pixi_tables_in_pyproject_are_reported(self):
+        result = self.scan(
+            {
+                "pyproject.toml": '[project]\nname = "x"\n\n[tool.pixi.workspace]\nchannels = []\n',
+                "svc/pyproject.toml": '[project]\nname = "y"\n',
+                "pixi.toml": "[workspace]\n",
+            }
+        )
+        self.assertEqual(result["pixi-in-pyproject"], ["pyproject.toml"])
+        self.assertEqual(
+            self.scan({"pixi.toml": "[workspace]\n"})["pixi-in-pyproject"], []
+        )
 
     def test_nested_pixi_manifest_and_missing_lock(self):
         result = self.scan(

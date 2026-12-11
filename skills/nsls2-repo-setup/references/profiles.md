@@ -39,8 +39,15 @@ shows the need: `toml-taplo`, `editorconfig` (when `.editorconfig` exists),
 
 - Tests: pytest for Python, Jest for JavaScript and TypeScript. Do not
   convert a repository that already uses Vitest, ts-jest or another runner;
-  follow it. A test job is added only when the repository has tests (or the
-  user supplies one): a job that fails with "no tests found" is worse than none.
+  follow it. A test job is added only when the repository has test files (a
+  test dependency alone is not enough): a job that fails with "no tests found"
+  is worse than none. When `detect_profile.py` lists a language under
+  `first-test` (code but no tests), offer to add one real smoke test and then
+  the job: for Python `tests/test_smoke.py` that imports the package or runs the
+  CLI's `--help`; for JavaScript or TypeScript a test in the runner the project
+  already uses, or else the Jest setup in [jest.md](jest.md) with its example
+  test. Never an empty test or `assert True`: it must exercise the code. If the
+  user declines, add no test job and say so.
 - Type checks and builds are separate jobs, so a failure names its cause.
   Jest and Biome do not check types: `tsc --noEmit` does.
 - JavaScript and TypeScript are linted and formatted with Biome. A repository

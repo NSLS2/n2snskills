@@ -10,7 +10,7 @@ or environment to pixi as part of setup.
 | --- | --- | --- |
 | New repository | pixi manages the project: add project dependencies and tasks, plus the `dev` lint feature | `assets/pixi.toml.new` |
 | Already uses pixi (`pixi.toml`) | Merge the `[feature.dev.*]` sections and the `dev` environment into its `pixi.toml`; keep everything else | sections of `assets/pixi.toml.new` |
-| Already uses pixi through `pyproject.toml` (`[tool.pixi.*]`, no `pixi.toml`) | Merge the same sections into `pyproject.toml` as `[tool.pixi.feature.dev.dependencies]`, `[tool.pixi.feature.dev.tasks]` and `[tool.pixi.environments]`; do not add a `pixi.toml` | sections of `assets/pixi.toml.new`, with the `tool.pixi.` prefix |
+| Already uses pixi through `pyproject.toml` (`[tool.pixi.*]`, no `pixi.toml`) | Offer to [move the pixi tables to `pixi.toml`](#pixi-config-in-pyprojecttoml). Only if the user declines: merge the same sections into `pyproject.toml` as `[tool.pixi.feature.dev.dependencies]`, `[tool.pixi.feature.dev.tasks]` and `[tool.pixi.environments]`, and do not add a `pixi.toml` (it would take precedence and replace the project's manifest) | sections of `assets/pixi.toml.new`, with the `tool.pixi.` prefix |
 | Uses pip, uv, conda, npm, ... (no `[tool.pixi]`) | Leave its own files (`pyproject.toml`, `uv.lock`, `environment.yml`, `package.json`, ...) untouched; add a lint-only `pixi.toml` | `assets/pixi.toml.lint-only` |
 
 A lint-only `pixi.toml` has empty `[dependencies]` and says in a comment
@@ -53,6 +53,31 @@ Fix:
 3. Make codespell skip it (`assets/codespellrc` already does).
 4. Run `pixi install -e dev` and commit `pixi.toml`, `pixi.lock`,
    `.gitignore` and `.gitattributes` together.
+
+## Pixi config in `pyproject.toml`
+
+NSLS-II keeps the pixi configuration in `pixi.toml`, not in `pyproject.toml`.
+Never write `[tool.pixi.*]` into a new project or into a project that has no
+pixi tables yet. `detect_profile.py` reports `pixi-in-pyproject` for the
+`pyproject.toml` files that already hold pixi tables; for each, offer the
+user to move them, and migrate only if they agree. If they decline, keep the
+merge-into-`pyproject.toml` path above.
+
+To migrate:
+
+1. Move each `[tool.pixi.X]` table to `[X]` in a new `pixi.toml` next to it
+   (`[tool.pixi.workspace]` becomes `[workspace]`, and so on) and remove the
+   originals from `pyproject.toml`. Keep `requires-pixi`.
+2. Bring over what pixi took implicitly from `[project]`. With a pyproject
+   manifest pixi installs `[project].dependencies` and the package itself as
+   PyPI dependencies without being told. In `pixi.toml` list them explicitly,
+   usually `[pypi-dependencies]` with `<name> = { path = ".", editable = true }`
+   in the features and environments that had them. Without this the
+   environments silently lose packages.
+3. Regenerate `pixi.lock` with the production pixi (see below) and check that
+   `pixi list -e <env>` shows the same packages as before for every
+   environment.
+4. Commit `pixi.toml`, `pyproject.toml` and `pixi.lock` together.
 
 ## Every manifest needs `requires-pixi`
 
