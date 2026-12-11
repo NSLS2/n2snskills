@@ -135,9 +135,15 @@ word is `token`, because the model catalog gives token limits as strings
 (`"maxContextToken": "128000"`). A number under a password or secret key is
 masked.
 
-`TEXT_MASKS` runs on every other string, and on error messages before they are
-cut to length: private key blocks, `Authorization` headers, bearer and basic
-credentials, JWTs, `NAME=value` pairs for account keys, SAS signatures
+`mask_text()` runs on every other string, and on error messages before they are
+cut to length. First, every JSON object inside the text (a `Properties` cell of
+a log row, an error that quotes a request) is decoded and passed through
+`clean()`, so a secret nested under a secret key
+(`{"dbPassword": {"value": ...}}`) is hidden; an object with nothing to hide is
+left as written. Text cut short inside many braces stops that scan after 100
+failed starts, and an object nested too deep to walk is skipped. Then
+`TEXT_MASKS` runs over all of it: private key blocks, `Authorization` headers,
+bearer and basic credentials, JWTs, `NAME=value` pairs for account keys, SAS signatures
 (`sig=`), passwords and client secrets (also with a prefix such as
 `AZURE_CLIENT_SECRET=`, and quoted values as a whole), `"password": "..."` and
 `"password": 1234` in embedded JSON (a number under a key that is only about

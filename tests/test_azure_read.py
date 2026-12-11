@@ -768,6 +768,39 @@ class Masking(Base):
         self.assertIn("Partial result", err)
         self.assertNotIn("fakevalue5", err)
 
+    def test_nested_secret_in_a_json_log_cell_is_masked(self):
+        cell = '{"dbPassword": {"type": "securestring", "value": "nestedprobe42"}, "location": "eastus"}'
+        body = {"tables": [{"columns": [{"name": "Properties"}], "rows": [[cell]]}]}
+        code, out, err, _ = self.cli(
+            "logs", WS, "T", answers={(LOGS, f"/v1/workspaces/{WS}/query"): body}
+        )
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("nestedprobe42", out)
+        shown = json.loads(json.loads(out)["tables"][0]["rows"][0]["Properties"])
+        self.assertEqual(shown["dbPassword"]["value"], "[redacted]")
+        self.assertEqual(shown["location"], "eastus")
+
+    def test_nested_secret_in_json_inside_an_error_message_is_masked(self):
+        message = 'deployment failed: {"parameters": {"adminSecret": {"value": "nestedprobe43"}}} (see portal)'
+        error = {"error": {"code": "BadRequest", "message": message}}
+        code, _, err, _ = self.cli("status", answers={(ARM, SUBP): [(400, error, {})]})
+        self.assertEqual(code, 22)
+        self.assertNotIn("nestedprobe43", err)
+        self.assertIn("deployment failed:", err)
+
+    def test_json_with_nothing_to_hide_keeps_its_layout(self):
+        text = 'row {"a":1,  "b": [2, 3]} and {not json'
+        self.assertEqual(az.mask_text(text), (text, 0))
+
+    def test_cut_short_or_too_deep_json_falls_back_to_the_text_masks(self):
+        for text in (
+            '{"k": ' * 5000 + "password=deepprobe44",
+            '{"x":' * 5000 + '"password=deepprobe44"' + "}" * 5000,
+        ):
+            shown, count = az.mask_text(text)
+            self.assertNotIn("deepprobe44", shown)
+            self.assertEqual(count, 1)
+
     def test_ordinary_text_is_untouched(self):
         text = "Deleted resource group rg-one; status=Succeeded; https://portal.azure.com/#view"
         self.assertEqual(az.mask_text(text), (text, 0))

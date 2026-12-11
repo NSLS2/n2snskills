@@ -145,8 +145,33 @@ SENSITIVE_KEY = re.compile(
 PLAIN_VALUE = re.compile(r"(?i)-?\d+(\.\d+)?|true|false")
 
 
+JSON_MISSES = 100
+
+
+def mask_embedded_json(text: str) -> tuple[str, int]:
+    """JSON objects inside text (a log cell, an error message) get the same masking as an answer from Azure, so a
+    secret nested under a secret key ({"dbPassword": {"value": ...}}) is hidden too. An object with nothing to hide
+    is left as it was written. Text cut short inside many braces would take quadratic time, so the scan stops after
+    JSON_MISSES failed starts; the text masks still run on all of it."""
+    decoder, parts, total, start, misses = json.JSONDecoder(), [], 0, 0, 0
+    at = text.find("{")
+    while at != -1 and misses < JSON_MISSES:
+        try:
+            value, end = decoder.raw_decode(text, at)
+            shown, count = clean(value)
+        except (ValueError, RecursionError):  # not JSON, or nested too deep to walk
+            misses += 1
+            at = text.find("{", at + 1)
+            continue
+        if count:
+            parts += [text[start:at], json.dumps(shown, ensure_ascii=False)]
+            start, total = end, total + count
+        at = text.find("{", end)
+    return "".join(parts) + text[start:], total
+
+
 def mask_text(text: str) -> tuple[str, int]:
-    total = 0
+    text, total = mask_embedded_json(text)
     for pattern, replacement in TEXT_MASKS:
         text, count = pattern.subn(replacement, text)
         total += count
