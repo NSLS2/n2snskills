@@ -91,11 +91,12 @@ the UPN here.
   (`listKeys` and other POST actions are not allowed). Protected Log Analytics
   tables, such as the AI gateway's prompt logs, return 0 rows: that means "not
   visible", not "empty". Say so when it matters.
-- **Secrets are masked, not absent.** Tags, resource properties, log rows and
-  error messages are free text. The script masks secret-looking values
-  (passwords, keys, SAS signatures, bearer tokens, connection strings) and any
-  string under a key named like a secret. If something still looks like a
-  secret, do not repeat it: tell the user where it is.
+- **Masking is a convenience, not a control.** Tags, resource properties, log
+  rows and error messages are free text. The script hides anything under a key
+  named like a secret and a few common shapes in text (passwords, keys, SAS
+  signatures, bearer tokens), but not every way a secret can be written. If
+  something still looks like a secret, do not repeat it: tell the user where it
+  is, so that it is removed and rotated.
 - **Keep queries small.** End KQL with `| take N`, `| summarize` or a
   `| project` of the columns you need, and choose the shortest `--timespan` that
   answers the question (default `P1D`). `--limit` (default 100, at most 1000)
@@ -157,8 +158,9 @@ After using this skill:
    **and to the `path_reg` lists of the gateway's rules** (the site notes say
    where they are kept; the two must stay identical), and add a test that
    proves nothing else opened up.
-3. **If a secret got through the masking**: add its pattern to `TEXT_MASKS` or
-   `SENSITIVE_KEY` with a test, and tell the user so the secret can be rotated.
+3. **If a secret got through the masking**: tell the user where it is, so that
+   it is removed and rotated. Add a pattern only for a shape that Azure itself
+   writes often, as one simple line with a test; keep the list short.
 4. **If a workaround was needed**: write it next to the guidance it changes.
 
 **Proposing the change.** The installed copy of this skill is read-only and

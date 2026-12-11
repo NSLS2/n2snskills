@@ -136,20 +136,20 @@ word is `token`, because the model catalog gives token limits as strings
 masked.
 
 `mask_text()` runs on every other string, and on error messages before they are
-cut to length. First, every JSON object inside the text (a `Properties` cell of
-a log row, an error that quotes a request) is decoded and passed through
-`clean()`, so a secret nested under a secret key
-(`{"dbPassword": {"value": ...}}`) is hidden; an object with nothing to hide is
-left as written. Text cut short inside many braces stops that scan after 100
-failed starts, and an object nested too deep to walk is skipped. Then
-`TEXT_MASKS` runs over all of it: private key blocks, `Authorization` headers,
-bearer and basic credentials, JWTs, `NAME=value` pairs for account keys, SAS signatures
-(`sig=`), passwords and client secrets (also with a prefix such as
-`AZURE_CLIENT_SECRET=`, and quoted values as a whole), `"password": "..."` and
-`"password": 1234` in embedded JSON (a number under a key that is only about
-tokens stays), `--password VALUE` options, passwords in URLs, and GitHub, AWS
-and Slack token shapes. The script prints how many values it masked. The
-masking is a safety net for free text, not a guarantee.
+cut to length. It replaces a few common shapes: private key blocks, the value
+of an `Authorization` header, long bearer tokens, JWTs, `NAME=value` pairs for
+passwords, secrets, API keys, account keys and SAS signatures (also with a
+prefix such as `AZURE_CLIENT_SECRET=`), `"password": "..."` in JSON written as
+text, passwords in URLs, and GitHub, AWS and Slack token shapes. The script
+prints how many values it masked.
+
+This is deliberately small. Text can always be quoted, escaped or encoded in a
+way a pattern does not expect (a secret nested in a JSON log cell, a body
+encoded as a JSON string, a doubled quote), so the masking is a convenience,
+not a control. The controls are that the gateway's app is a Reader (no keys or
+secrets can be listed) and that protected tables return no rows. A secret that
+shows in output is in Azure: report where it is so that it is removed and
+rotated.
 
 ## Retries and limits
 

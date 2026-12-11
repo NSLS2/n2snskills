@@ -82,60 +82,23 @@ ERROR_TEXT = 2000  # characters of an error message printed
 
 # --- Masking ---------------------------------------------------------------------------------------------------
 # Reader cannot list keys or secrets, but tags, resource properties, log rows and error messages are free text and
-# can hold one. These patterns are a convenience, not a guarantee.
-_KEY_BEGIN = r"-----BEGIN [A-Z ]*(?:PRIVATE|SECRET) KEY(?: BLOCK)?-----"
-_KEY_END = r"-----END [A-Z ]*(?:PRIVATE|SECRET) KEY(?: BLOCK)?-----"
+# can hold one. A few common shapes are masked; this is a convenience, not a guarantee (see references/api.md).
 _WORDS = r"password|passwd|pwd|secret|client_?secret|api[_-]?key|access_?token|refresh_?token|id_token"
-# A value: double-quoted with escapes, single-quoted, or up to a separator; a quoted value is masked as a whole,
-# a doubled quote inside it ("ab""cd", as in connection strings) included
-_VALUE = r"""(?:"(?:\\.|""|[^"\\\n])*(?:"|\\?(?=\n)|\\?\Z)|'(?:''|[^'\n])*(?:'|(?=\n)|\Z)|[^\s;&"',]+)"""
+_VALUE = r"""(?:"[^"\n]*"|'[^'\n]*'|[^\s;&"',]+)"""
 TEXT_MASKS: tuple[tuple[re.Pattern[str], str], ...] = (
-    (re.compile(_KEY_BEGIN + r".*?(?:" + _KEY_END + r"|\Z)", re.DOTALL), "[redacted private key]"),
-    (
-        re.compile(r"(?i)(\bauthorization[\"']?[ \t]*[=:][ \t]*[\"']?)(?:(?:Bearer|Basic|Token)[ \t]+)?[^\s\"',;]{8,}"),
-        r"\1[redacted]",
-    ),
-    # a credential after Bearer or Basic, not an ordinary word ("basic resource read permissions")
-    (
-        re.compile(r"(?i)\b(Bearer|Basic)[ \t]+(?!\[redacted)(?-i:(?![A-Za-z][a-z]+\b))[A-Za-z0-9._~+/=-]{8,}"),
-        r"\1 [redacted]",
-    ),
+    (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)", re.DOTALL),
+     "[redacted private key]"),
+    (re.compile(r"(?i)(\bauthorization[\"']?[ \t]*[=:][ \t]*[\"']?)(?:(?:Bearer|Basic)[ \t]+)?[^\s\"',;]+"),
+     r"\1[redacted]"),
+    (re.compile(r"\b(Bearer)[ \t]+[A-Za-z0-9._~+/=-]{20,}"), r"\1 [redacted]"),
     (re.compile(r"(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*"), "[redacted token]"),
-    # connection strings, SAS signatures, query strings and environment lines: NAME=value, where NAME may carry a
-    # prefix (AZURE_CLIENT_SECRET, db.password) and the value may be quoted ("two words")
-    (
-        re.compile(
-            r"(?i)((?<![A-Za-z0-9])(?:[A-Za-z0-9]+[_.-]){0,3}(?:AccountKey|SharedAccessKey|SharedAccessSignature|sig|"
-            + _WORDS + r")[\"']?[ \t]*=[ \t]*)(?!\[redacted)" + _VALUE
-        ),
-        r"\1[redacted]",
-    ),
-    # "password": "value" inside JSON or a dictionary printed as text
-    (
-        re.compile(
-            r"(?i)([\"'][\w.-]*(?:" + _WORDS + r"|token|credential)[\"'][ \t]*:[ \t]*)([\"'])(?!\[redacted)"
-            r"(?:\\.|(?!\2)[^\\\n])+(?:\2|(?=\n)|\Z)"  # to the end of the line when the text was cut short
-        ),
-        r"\1\2[redacted]\2",
-    ),
-    # the same with a number ("pin": 1234); a count under a key that is only about tokens stays
-    (
-        re.compile(r"(?i)([\"'][\w.-]*(?:" + _WORDS + r"|credential)[\"'][ \t]*:[ \t]*)-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?(?![\w.])"),
-        r'\1"[redacted]"',
-    ),
-    (
-        re.compile(
-            r"(?i)(--(?:[A-Za-z0-9]+-){0,3}(?:password|passwd|secret|token|api-?key)s?(?:[ \t]+|=))(?!-)" + _VALUE
-        ),
-        r"\1[redacted]",
-    ),
+    # connection strings, SAS signatures and environment lines: NAME=value, NAME may carry a prefix (AZURE_CLIENT_SECRET)
+    (re.compile(r"(?i)((?<![A-Za-z0-9])(?:[A-Za-z0-9]+[_.-]){0,3}(?:AccountKey|SharedAccessKey|sig|" + _WORDS
+                + r")[ \t]*=[ \t]*)(?!\[redacted)" + _VALUE), r"\1[redacted]"),
+    (re.compile(r"(?i)([\"'][\w.-]*(?:" + _WORDS + r")[\"'][ \t]*:[ \t]*)\"[^\"\n]*\""), r'\1"[redacted]"'),
     (re.compile(r"(?i)\b([a-z][a-z0-9+.-]{1,20})://[^\s/@:]+:[^\s/@]+@"), r"\1://[redacted]@"),
-    (
-        re.compile(
-            r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,})"
-        ),
-        "[redacted token]",
-    ),
+    (re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,})"),
+     "[redacted token]"),
 )  # fmt: skip
 SENSITIVE_KEY = re.compile(
     r"(?i)password|passwd|pwd|passphrase|secret|token|credential|psk|api[_-]?key|connectionstring|accountkey"
@@ -146,33 +109,8 @@ SENSITIVE_KEY = re.compile(
 PLAIN_VALUE = re.compile(r"(?i)-?\d+(\.\d+)?|true|false")
 
 
-JSON_MISSES = 100
-
-
-def mask_embedded_json(text: str) -> tuple[str, int]:
-    """JSON objects inside text (a log cell, an error message) get the same masking as an answer from Azure, so a
-    secret nested under a secret key ({"dbPassword": {"value": ...}}) is hidden too. An object with nothing to hide
-    is left as it was written. Text cut short inside many braces would take quadratic time, so the scan stops after
-    JSON_MISSES failed starts; the text masks still run on all of it."""
-    decoder, parts, total, start, misses = json.JSONDecoder(), [], 0, 0, 0
-    at = text.find("{")
-    while at != -1 and misses < JSON_MISSES:
-        try:
-            value, end = decoder.raw_decode(text, at)
-            shown, count = clean(value)
-        except (ValueError, RecursionError):  # not JSON, or nested too deep to walk
-            misses += 1
-            at = text.find("{", at + 1)
-            continue
-        if count:
-            parts += [text[start:at], json.dumps(shown, ensure_ascii=False)]
-            start, total = end, total + count
-        at = text.find("{", end)
-    return "".join(parts) + text[start:], total
-
-
 def mask_text(text: str) -> tuple[str, int]:
-    text, total = mask_embedded_json(text)
+    total = 0
     for pattern, replacement in TEXT_MASKS:
         text, count = pattern.subn(replacement, text)
         total += count
