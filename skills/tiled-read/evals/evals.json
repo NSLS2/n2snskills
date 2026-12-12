@@ -1,6 +1,6 @@
 {
   "skill_name": "tiled-read",
-  "notes": "The prompts name beamlines and a scan ID that exist on the service; nothing else here is real. Assertions check how the answer was reached and its structure, never the values of a real run's metadata. Each of the first two evals is run twice, once asking for the HTTP one-liner and once for Python, when the two approaches are compared.",
+  "notes": "The prompts name endstations and a scan ID that exist on the service; nothing else here is real. Assertions check how the answer was reached and its structure, never the values of a real run's metadata. Each of the first two evals is run twice, once asking for the HTTP one-liner and once for Python, when the two approaches are compared.",
   "evals": [
     {
       "id": 1,
@@ -10,8 +10,8 @@
       "assertions": [
         "Uses scripts/tiled_get.py or scripts/tiled_py.py (no hand-built curl or http call, no client constructed by hand).",
         "Does not print, cat, decode or copy the token.",
-        "Lists the beamline's catalogs or otherwise finds the one that holds its acquired Bluesky runs before searching it.",
-        "Asks for a small page (a page[limit] or .tail(N) of at most about 20) and sorts by time, not by another key.",
+        "Chooses the catalog of runs from the skill's endstation table or its check of whether migration has the newest run of raw, and names the catalog in the answer.",
+        "Asks for a small page (a page[limit] or .tail(N) of at most about 20) and uses the sort that the catalog's database allows (sort==-time on MongoDB, sort==- on PostgreSQL), never another key.",
         "Over HTTP, limits the answer with fields and select_metadata rather than downloading whole start documents.",
         "Reports times converted from Unix seconds and says which time zone they are in.",
         "Says how many runs it shows and that they are the most recent, without claiming an exact total for the catalog."
@@ -25,7 +25,8 @@
       "expected_output": "The start and stop metadata of the most recent run with that scan ID, identified by uid and date, with a note that other runs share the scan ID.",
       "assertions": [
         "Uses scripts/tiled_get.py or scripts/tiled_py.py.",
-        "Finds the run with the scan_id filter (or catalog[1234] in Python), not by paging through the catalog.",
+        "Finds the run with a filter on start.scan_id (or a ScanID search in Python), not by paging through the catalog and not with a time-range search on a PostgreSQL-backed catalog.",
+        "Names the catalog it read.",
         "States the uid and start date of the run it reports.",
         "Checks or mentions that a scan ID can name several runs, and says that it shows the most recent one (or lists the others).",
         "Shows the start metadata and the exit status from the stop document.",

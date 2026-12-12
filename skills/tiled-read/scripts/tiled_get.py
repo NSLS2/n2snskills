@@ -65,7 +65,8 @@ written NAME==VALUE and may repeat. A search gets page[limit]==20 unless one is 
 
 Examples:
   tiled_get.py /search 'fields==structure_family' | jq -r '.data[].id'
-  tiled_get.py /search/A/B 'sort==-time' 'page[limit]==5' 'fields==metadata' \\
+  tiled_get.py /search/A/B 'filter[eq][condition][key]==start.scan_id' \\
+      'filter[eq][condition][value]==1234' 'fields==metadata' \\
       'select_metadata=={scan_id: start.scan_id, plan: start.plan_name}' 'omit_links==true' \\
       | jq -c '.data[] | {id} + .attributes.metadata.selected'
 
