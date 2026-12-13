@@ -68,6 +68,7 @@ file or a key is missing, say so: do not guess hosts.
 | Why did job N fail? | `job N` (explanation, host counts), `job-events N` (the failed tasks), `job-hosts N` (the failed and unreachable hosts; `--all` for every host), `job-stdout N` (the end of the console output) |
 | Did the baseline reach host X, and how did it end? | `host NAME` (its recent results). `jobs --host X` only finds jobs whose own limit names it |
 | Which job template runs what? | `templates --search TEXT`, then `template ID` |
+| Which tags does a template, a run or a workflow node use? Why did (or did not) a play run? | `template ID` (the default job tags and skip tags, and whether they are asked for at launch), `job N` (the tags that run used), `workflow-job N` (the tags each node sets) |
 | When does something run next? | `schedules` |
 | Why did a workflow stop part way? | `workflow-job N` (each node, its type and how it ended), then by the type of a failed node: `job N` for a `job`, `workflow-job N` again for a nested `workflow_job`, `project-updates` for a `project_update`, and the web interface for an inventory update, an approval or anything else |
 | Is the playbook source current? | `projects`, `project-updates --failed` (a failed sync leaves jobs running old playbooks) |
@@ -96,6 +97,16 @@ Filters on `jobs` are `--status` (repeatable), `--failed`, `--running`,
   passwords, tokens, private keys, vault blocks and URL credentials. That is a
   convenience, not a guarantee: if you still see something that looks like a
   secret, do not repeat it, and tell the user so it can be rotated.
+- **Template tags are defaults, not what a run used.** A template that is asked
+  for tags at launch (`asks at launch: tags True`) takes the tags of whoever
+  launches it, and a workflow node that sets none can leave the template's job
+  tags out. Say "the template's default job tags are X" for `template`, and
+  "this run used job tags X and skip tags Y" only from `job N`. Plays without a
+  tag run only when the run has no job tags, and `--skip-tags` still applies to
+  every play that has a skipped tag, so check both before saying that a play ran
+  or was skipped. A node's tag lines show what the node sets; a node that sets
+  nothing prints no line, and the output cannot tell "unset" from "set to
+  empty".
 - **Console output is a window, not the log.** `job-stdout` reads the last 100
   lines by default (`--lines` up to 1000, `--head` for the start) and says how
   many lines the job has. Look at `job-events` first: it names the failed task,

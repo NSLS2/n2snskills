@@ -677,7 +677,7 @@ def build_parser() -> Parser:
     count(jobs)
     job = add(
         "job",
-        "one job: template, inventory, limit, who launched it, result and host counts",
+        "one job: template, inventory, limit, tags it ran with, who launched it, result and host counts",
     )
     job.add_argument("id", type=object_id)
     events = add(
@@ -700,7 +700,9 @@ def build_parser() -> Parser:
     out.add_argument(
         "--head", action="store_true", help="the first lines, not the last"
     )
-    workflow = add("workflow-job", "one workflow run and how each node ended")
+    workflow = add(
+        "workflow-job", "one workflow run, how each node ended and the tags a node sets"
+    )
     workflow.add_argument("id", type=object_id)
     host = add("host", "a host in AAP and its recent job results")
     host.add_argument("name", type=pattern_type(HOST_RE, "host name"))
@@ -716,7 +718,8 @@ def build_parser() -> Parser:
     )
     count(templates)
     template = add(
-        "template", "one job template (or workflow template with --workflow)"
+        "template",
+        "one job template, with its job tags and skip tags (or a workflow template with --workflow)",
     )
     template.add_argument("id", type=object_id)
     template.add_argument(
@@ -790,6 +793,17 @@ def sub(record: dict[str, Any], *names: str) -> dict[str, Any]:
 
 def pick(record: dict[str, Any], names: tuple[str, ...]) -> dict[str, Any]:
     return {name: clean(record.get(name)) for name in names}
+
+
+def tag_list(value: Any) -> list[str]:
+    """The tags of a template, a job or a workflow node. The controller keeps them as one comma separated string."""
+    if not isinstance(value, str):
+        return []
+    return [str(clean(tag.strip())) for tag in value.split(",") if tag.strip()]
+
+
+def tags_text(job_tags: Any, skip_tags: Any) -> str:
+    return f"job tags {', '.join(job_tags) or 'none'}; skip tags {', '.join(skip_tags) or 'none'}"
 
 
 def credential_free_url(url: Any) -> str:
@@ -937,6 +951,11 @@ def project_job(job: dict[str, Any], detail: bool = False) -> dict[str, Any]:
         out["workflow_job_id"] = sub(job, "source_workflow_job").get("id") or job.get(
             "workflow_job_id"
         )
+        if (
+            "job_tags" in job or "skip_tags" in job
+        ):  # a workflow job has none of its own
+            out["job_tags"] = tag_list(job.get("job_tags"))
+            out["skip_tags"] = tag_list(job.get("skip_tags"))
         out["instance_group"] = sub(job, "instance_group").get("name")
         traceback = job.get("result_traceback")
         out["result_traceback"] = (
@@ -1038,6 +1057,10 @@ def command_job(client: lib.Client, args: argparse.Namespace) -> None:
         ),
         f"    finished {when(job.get('finished'))}",
     ]
+    if "job_tags" in job:
+        lines.append(
+            f"    tags this run used: {tags_text(job['job_tags'], job['skip_tags'])}"
+        )
     if job.get("workflow_job_id"):
         lines.append(f"    part of workflow job {job['workflow_job_id']}")
     counts = job.get("host_status_counts")
@@ -1242,6 +1265,9 @@ def command_workflow_job(client: lib.Client, args: argparse.Namespace) -> None:
             "job_id": job.get("id") or r.get("job"),
             "status": job.get("status") or ("not run" if r.get("do_not_run") else "-"),
             "elapsed": job.get("elapsed"),
+            # what the node itself sets for its job, which wins over a template that is prompted for tags
+            "job_tags": tag_list(r.get("job_tags")),
+            "skip_tags": tag_list(r.get("skip_tags")),
         })  # fmt: skip
     head = project_job(flow)
     lines = [job_line(head)]
@@ -1250,6 +1276,10 @@ def command_workflow_job(client: lib.Client, args: argparse.Namespace) -> None:
             f"  node {n['node']}  {short(n['template'], 50):<50} {n['type'] or ''!s:<14} job {n['job_id'] or '-':<8} "
             f"{n['status']:<11} {span(n['elapsed'])}"
         )
+        if n["job_tags"] or n["skip_tags"]:
+            lines.append(
+                f"      the node sets {tags_text(n['job_tags'], n['skip_tags'])}"
+            )
     lines.append(f"{total} node{'' if total == 1 else 's'}")
     emit(args, {"workflow_job": head, "nodes": nodes}, lines)
     more(len(nodes), total, "more than one page: use the web interface")
@@ -1347,6 +1377,10 @@ def project_template(t: dict[str, Any], detail: bool = False) -> dict[str, Any]:
     if detail:
         out.update(pick(t, ("forks", "verbosity", "become_enabled", "survey_enabled", "ask_limit_on_launch",
                             "ask_variables_on_launch", "ask_inventory_on_launch", "timeout")))  # fmt: skip
+        if "job_tags" in t or "skip_tags" in t:  # a workflow template has none
+            out["job_tags"] = tag_list(t.get("job_tags"))
+            out["skip_tags"] = tag_list(t.get("skip_tags"))
+            out.update(pick(t, ("ask_tags_on_launch", "ask_skip_tags_on_launch")))
         fields = t.get("summary_fields") or {}
         # the names of the credentials only: a credential's values are never in this answer and never asked for
         out["credentials"] = [
@@ -1402,6 +1436,11 @@ def command_template(client: lib.Client, args: argparse.Namespace) -> None:
             f"inventory {t.get('ask_inventory_on_launch')}"
         ),
     ]
+    if "job_tags" in t:
+        lines.append(
+            f"    template defaults: {tags_text(t['job_tags'], t['skip_tags'])}; asks at launch: "
+            f"tags {t.get('ask_tags_on_launch')}, skip tags {t.get('ask_skip_tags_on_launch')}"
+        )
     if t.get("credentials"):
         lines.append(
             "    credentials (names only): " + ", ".join(map(str, t["credentials"]))

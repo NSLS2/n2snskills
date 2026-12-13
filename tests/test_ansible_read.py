@@ -82,6 +82,7 @@ def job(id_=101, status="successful", **extra):
         "launch_type": "manual", "job_type": "run", "limit": "xf00id1-ws2", "playbook": "baseline.yml",
         "scm_branch": "main", "scm_revision": "0123456789abcdef0123", "execution_node": "exec1", "controller_node": "ctl1",
         "forks": 5, "verbosity": 0, "workflow_job_id": None, "job_explanation": "",
+        "job_tags": "", "skip_tags": "staging,development",
         "extra_vars": json.dumps({WORD: VALUE}), "job_env": {"ANSIBLE_TOKEN": VALUE2}, "job_args": f"[\"--{WORD}\", \"{VALUE}\"]",
         "artifacts": {"note": VALUE}, "result_traceback": "",
         "summary_fields": {
@@ -130,6 +131,8 @@ TEMPLATE = {
     "status": "successful", "last_job_run": "2026-11-14T15:00:00Z", "last_job_failed": False, "next_job_run": "2026-11-21T09:00:00Z",
     "forks": 5, "verbosity": 0, "become_enabled": True, "survey_enabled": False, "ask_limit_on_launch": True,
     "ask_variables_on_launch": True, "ask_inventory_on_launch": False, "timeout": 0,
+    "job_tags": "production", "skip_tags": "staging, development", "ask_tags_on_launch": True,
+    "ask_skip_tags_on_launch": False,
     "extra_vars": json.dumps({WORD: VALUE}),
     "summary_fields": {"inventory": {"name": "NSLS2 hosts"}, "project": {"name": "ansible"},
                        "credentials": [{"id": 3, "name": "machine-root", "kind": "ssh"}],
@@ -156,9 +159,10 @@ PING = {
 }  # fmt: skip
 WORKFLOW = job(300, "failed", name="Weekly update", limit="")
 NODES = [
-    {"id": 1, "job": 301, "do_not_run": False, "summary_fields": {
+    {"id": 1, "job": 301, "do_not_run": False, "job_tags": "production", "skip_tags": "", "summary_fields": {
         "unified_job_template": {"name": "Update", "unified_job_type": "job"}, "job": {"id": 301, "status": "successful", "elapsed": 75.0}}},
-    {"id": 2, "job": None, "do_not_run": True, "summary_fields": {"unified_job_template": {"name": "Reboot", "unified_job_type": "job"}}},
+    {"id": 2, "job": None, "do_not_run": True, "job_tags": "", "skip_tags": "",
+     "summary_fields": {"unified_job_template": {"name": "Reboot", "unified_job_type": "job"}}},
 ]  # fmt: skip
 
 
@@ -772,6 +776,92 @@ class Requests(Base):
         _, out, _, _ = self.cli("--json", "template", "17")
         self.assertNotIn("extra_vars", out)
         self.assertNotIn(VALUE, out)
+
+    def test_template_shows_its_tags_and_whether_they_are_asked_for_at_launch(self):
+        _, out, _, _ = self.cli("template", "17")
+        self.assertIn(
+            "template defaults: job tags production; skip tags staging, development",
+            out,
+        )
+        self.assertIn("asks at launch: tags True, skip tags False", out)
+        _, out, _, _ = self.cli("--json", "template", "17")
+        data = json.loads(out)
+        self.assertEqual(data["job_tags"], ["production"])
+        self.assertEqual(data["skip_tags"], ["staging", "development"])
+        self.assertIs(data["ask_tags_on_launch"], True)
+        self.assertIs(data["ask_skip_tags_on_launch"], False)
+
+    def test_a_template_with_no_tags_says_none_and_a_workflow_template_has_no_tag_line(
+        self,
+    ):
+        bare = {**TEMPLATE, "job_tags": "", "skip_tags": ""}
+        answers = {**ANSWERS, f"{P}/job_templates/17/": bare}
+        _, out, _, _ = self.cli("template", "17", fake=FakeTransport(answers))
+        self.assertIn("job tags none; skip tags none", out)
+        flow = {
+            k: v
+            for k, v in TEMPLATE.items()
+            if k
+            not in (
+                "job_tags",
+                "skip_tags",
+                "ask_tags_on_launch",
+                "ask_skip_tags_on_launch",
+            )
+        }
+        answers = {**ANSWERS, f"{P}/workflow_job_templates/17/": flow}
+        _, out, _, _ = self.cli(
+            "template", "17", "--workflow", fake=FakeTransport(answers)
+        )
+        self.assertNotIn("template defaults", out)
+        _, out, _, _ = self.cli(
+            "--json", "template", "17", "--workflow", fake=FakeTransport(answers)
+        )
+        self.assertNotIn("job_tags", json.loads(out))
+
+    def test_a_job_shows_the_tags_it_ran_with_not_the_templates(self):
+        _, out, _, _ = self.cli("job", "103")
+        self.assertIn(
+            "tags this run used: job tags none; skip tags staging, development", out
+        )
+        _, out, _, _ = self.cli("--json", "job", "103")
+        data = json.loads(out)
+        self.assertEqual(
+            (data["job_tags"], data["skip_tags"]), ([], ["staging", "development"])
+        )
+        tagged = job(103, "failed", job_tags="production,docs", skip_tags="")
+        _, out, _, _ = self.cli(
+            "job", "103", fake=FakeTransport({**ANSWERS, f"{P}/jobs/103/": tagged})
+        )
+        self.assertIn("job tags production, docs; skip tags none", out)
+
+    def test_a_job_list_and_a_workflow_job_do_not_carry_tags(self):
+        _, out, _, _ = self.cli("--json", "jobs")
+        self.assertNotIn("job_tags", out)
+        _, out, _, _ = self.cli("--json", "workflow-job", "300")
+        self.assertNotIn("job_tags", json.loads(out)["workflow_job"])
+
+    def test_workflow_nodes_show_the_tags_they_set_and_only_when_they_set_some(self):
+        _, out, _, _ = self.cli("workflow-job", "300")
+        self.assertEqual(out.count("the node sets"), 1)
+        self.assertIn("the node sets job tags production; skip tags none", out)
+        _, out, _, _ = self.cli("--json", "workflow-job", "300")
+        nodes = json.loads(out)["nodes"]
+        self.assertEqual(
+            (nodes[0]["job_tags"], nodes[0]["skip_tags"]), (["production"], [])
+        )
+        self.assertEqual((nodes[1]["job_tags"], nodes[1]["skip_tags"]), ([], []))
+
+    def test_a_node_without_tag_fields_gives_empty_lists(self):
+        bare = [
+            {k: v for k, v in n.items() if k not in ("job_tags", "skip_tags")}
+            for n in NODES
+        ]
+        answers = {**ANSWERS, f"{P}/workflow_jobs/300/workflow_nodes/": listing(bare)}
+        _, out, _, _ = self.cli(
+            "--json", "workflow-job", "300", fake=FakeTransport(answers)
+        )
+        self.assertEqual(json.loads(out)["nodes"][0]["job_tags"], [])
 
     def test_schedules(self):
         _, out, _, fake = self.cli("schedules")
