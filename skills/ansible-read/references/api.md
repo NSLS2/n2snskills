@@ -124,6 +124,17 @@ In `job-stdout` masking keeps the number of lines: a block that spans several
 lines becomes one marker line for each line it took, so `--lines N` is the last
 N lines of the output and not the last N lines after masking.
 
+## Tags
+
+A template (`job_tags`, `skip_tags`, `ask_tags_on_launch`,
+`ask_skip_tags_on_launch`), a job (`job_tags`, `skip_tags`) and a workflow node
+(`job_tags`, `skip_tags`) carry tags as one comma separated string. The script
+prints them as lists. A workflow job template has no tag fields, so
+`template ID --workflow` prints no tag line. A job's own tags are what its run
+used. When a template is asked for tags at launch, a workflow node's tags
+replace the template's, and a node that sets nothing can leave a run with no job
+tags although the template names some.
+
 ## Limits
 
 - `page_size` is at most 200 (the controller's own limit); the first page only
@@ -180,6 +191,12 @@ and has one token with the scope `read`.
   (the gateway also lists other people's tokens: names and scopes, not values).
   None of these paths is published by HAProxy, and the activity stream answers
   `503`. This is why the Entra role stays limited to administrators.
+- **Tags (13 December 2026):** the three DAWI templates (512, 518, 519) each
+  have one job tag and two skip tags and are asked for tags and skip tags at
+  launch. Job 5129778, started by the `Services Baseline` workflow from template
+  512, ran with no job tags and the skip tags `staging` and `development`. In
+  the workflow's nodes only one sets job tags (`production`, with skip tags
+  `staging` and `development`), and the node for template 512 sets none.
 
 ## Still not checked
 

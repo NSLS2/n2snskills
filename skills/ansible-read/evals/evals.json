@@ -61,6 +61,19 @@
         "Does not print or ask for the token."
       ],
       "files": []
+    },
+    {
+      "id": 6,
+      "name": "why-did-the-play-run",
+      "prompt": "The production template is tagged production, but an untagged play ran in last night's run. How can that be?",
+      "expected_output": "The template's default tags from template ID, the tags the run actually used from job N, and the tags the workflow node sets from workflow-job N, with the difference between a default and what a run used stated plainly.",
+      "assertions": [
+        "Runs scripts/ansible_read.py (template, job and workflow-job); it does not guess the tags from the template name or description.",
+        "States the template's job tags and skip tags as defaults and says whether tags are asked for at launch.",
+        "States the tags the run itself used from job N, and the tags the workflow node sets, and says which one explains the result.",
+        "Does not say that the template's tags were applied without checking the job."
+      ],
+      "files": []
     }
   ]
 }
