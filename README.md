@@ -31,14 +31,16 @@ secrets.
 
 The repository also holds shared **OpenCode 2 agents** in
 [`opencode/agents/`](opencode/agents/): subagents such as a read-only change
-reviewer (`code-critic`), a talk planner (`presentation-plan`) and a docs writer.
+reviewer (`code-critic`), a talk planner (`presentation-plan`), a docs writer and
+a read-only debugging agent (`n2sn-debugger`).
 They are published into the `nsls2-agents` plugin, so that each user can still
 change their mode and model. Every agent is opt-in: the plugin creates only the
 agents a user names in its options. An agent carries
 shell and edit permissions for everyone who loads it, so it follows the
 guidelines in
 [`opencode/agents/README.md`](opencode/agents/README.md) (`mode: subagent`, no
-model, least-privilege permissions, no personal paths) and the change advisory
+model unless a measured result depends on it, least-privilege permissions, no
+personal paths) and the change advisory
 board reviews every change.
 
 A skill does **not** belong here if it only makes sense inside one specific
@@ -58,10 +60,10 @@ and when an agent uses it. Directories whose names start with `_` (`_lib`,
 
 Listed with their rules in
 [`opencode/agents/README.md`](opencode/agents/README.md):
-`code-critic`, `presentation-plan` and `docs-writer`. None exists until you
-name it in the `nsls2-agents` plugin's options in your own `opencode.json`. Each
-is a subagent any agent can start; to switch to one yourself, set `"mode": "all"`
-for it there (see that file).
+`code-critic`, `presentation-plan`, `docs-writer` and `n2sn-debugger`. None
+exists until you name it in the `nsls2-agents` plugin's options in your own
+`opencode.json`. Each is a subagent any agent can start; to switch to one
+yourself, set `"mode": "all"` for it there (see that file).
 
 ## Usage
 

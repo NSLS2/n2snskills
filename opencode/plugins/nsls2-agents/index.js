@@ -16,6 +16,7 @@
 // It does nothing when agents/ has no agent files (a clone of the repository, for example), and
 // when it is given no options.
 import { readdirSync, readFileSync } from "node:fs"
+import { homedir } from "node:os"
 
 const DIR = new URL("./agents/", import.meta.url)
 const FILE = /^[a-z0-9]+(-[a-z0-9]+)*\.md$/
@@ -27,6 +28,14 @@ function warn(message) {
   console.warn(`nsls2-agents: ${message}`)
 }
 
+// OpenCode expands "~" in the rules of an agent file in a user's own agents directory, but not in
+// the rules a plugin gives an agent, so a "~/.ssh/*" deny would never match a real path and would
+// fall back to asking (tested on OpenCode 2.3.0). The plugin expands it itself.
+function expandHome(resource) {
+  if (resource === "~") return homedir()
+  return resource.startsWith("~/") ? homedir() + resource.slice(1) : resource
+}
+
 function isRule(rule) {
   return (
     rule !== null &&
@@ -35,6 +44,27 @@ function isRule(rule) {
     typeof rule.resource === "string" &&
     EFFECTS.has(rule.effect)
   )
+}
+
+// "provider/model" or "provider/model#variant", as OpenCode writes a model in its own configuration.
+// A value that does not read this way is ignored with one warning; the agent is still created.
+function parseModel(id, value) {
+  if (value === undefined) return undefined
+  const match = typeof value === "string" ? value.match(/^([^/#\s]+)\/([^#\s]+)(?:#([^#\s]+))?$/) : null
+  if (!match) {
+    warn(`${id}.md: ignored model ${JSON.stringify(value)}; write it as provider/model or provider/model#variant`)
+    return undefined
+  }
+  return { providerID: match[1], id: match[2], variant: match[3] }
+}
+
+function parseSteps(id, value) {
+  if (value === undefined) return undefined
+  if (!Number.isInteger(value) || value < 1) {
+    warn(`${id}.md: ignored steps ${JSON.stringify(value)}; it must be a whole number of 1 or more`)
+    return undefined
+  }
+  return value
 }
 
 // One agent from its file, or an error. An agent whose rules cannot all be read is not loaded at
@@ -55,7 +85,9 @@ function parse(id, text) {
     // A shared agent without a valid mode stays out of everyone's agent cycle.
     mode: MODES.has(front.mode) ? front.mode : "subagent",
     color: typeof front.color === "string" ? front.color : undefined,
-    permissions: permissions.map(({ action, resource, effect }) => ({ action, resource, effect })),
+    model: parseModel(id, front.model),
+    steps: parseSteps(id, front.steps),
+    permissions: permissions.map(({ action, resource, effect }) => ({ action, resource: expandHome(resource), effect })),
     system: match[2].trim(),
   }
 }
@@ -118,6 +150,8 @@ export default {
           info.description = agent.description
           info.mode = agent.mode
           if (agent.color) info.color = agent.color
+          if (agent.model) info.model = agent.model
+          if (agent.steps) info.steps = agent.steps
           info.permissions = agent.permissions
           info.system = agent.system
         })
