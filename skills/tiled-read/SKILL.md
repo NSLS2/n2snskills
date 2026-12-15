@@ -93,11 +93,13 @@ It prints one line per catalog (its database, about how many runs, its
 newest run) and a last line that says which one to read.
 
 - **One catalog of runs, or the other is empty:** read it.
-- **`migration` has the newest run of `raw`:** both are current. Read
-  `migration` (PostgreSQL) for a run by uid or scan ID, its metadata and its
-  data. Read `raw` (MongoDB) for the latest runs and for a search by time or
-  by metadata other than the scan ID: those are quick and in order only
-  there.
+- **`migration` has the newest run of `raw`:** `migration` is not behind,
+  and nothing shows `raw` to be. Read `migration` (PostgreSQL) for a run by
+  uid or scan ID, its metadata and its data. Read `raw` (MongoDB) for the
+  latest runs and for a search by time or by metadata other than the scan
+  ID: those are quick and in order only there. The lookup cannot rule out
+  a newer run that is only in `migration`; when the user expects a run
+  newer than `raw` shows, list the latest runs of `migration` too.
 - **`migration` is behind:** read `raw`, and say so.
 - **`raw` is behind:** read `migration`, and say so.
 

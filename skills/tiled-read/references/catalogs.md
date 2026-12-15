@@ -74,8 +74,11 @@ Over HTTP, tell "not there" (HTTP 404) from a request that failed for another
 reason; only the first means behind:
 
 ```bash
-uid=$(scripts/tiled_get.py /search/chx/raw 'sort==-time' 'page[limit]==1' 'fields==' | jq -r '.data[0].id')
-if err=$(scripts/tiled_get.py /metadata/chx/migration/"$uid" 'fields==' 2>&1 >/dev/null); then
+if ! reply=$(scripts/tiled_get.py /search/chx/raw 'sort==-time' 'page[limit]==1' 'fields=='); then
+  echo "could not tell: the request for raw failed"
+elif uid=$(jq -r '.data[0].id // empty' <<<"$reply"); [ -z "$uid" ]; then
+  echo "raw is empty"
+elif err=$(scripts/tiled_get.py /metadata/chx/migration/"$uid" 'fields==' 2>&1 >/dev/null); then
   echo "migration has the newest run of raw"
 elif grep -q 'HTTP 404' <<<"$err"; then
   echo "migration is behind raw"
@@ -85,4 +88,9 @@ fi
 ```
 
 The other direction happens too: when `migration` holds runs newer than the
-newest run of `raw`, `raw` is the one behind.
+newest run of `raw`, `raw` is the one behind. So "migration has the newest
+run of raw" shows that `migration` is not behind; it does not show that
+`raw` is current. `tiled_runs.py catalogs` also compares the last five runs
+written to `migration`, which catches the usual case, but a newer run
+written before five older ones were copied in is not seen. When it matters
+that nothing newer exists, list the latest runs of both catalogs.

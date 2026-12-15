@@ -63,7 +63,7 @@ def connect(base: str, token: str) -> Any:
     # The client reads an API key from the environment even with trust_env=False and would send it to any host.
     os.environ.pop("TILED_API_KEY", None)
     # It repeats a failed or slow request up to 10 times; once is enough on a shared server.
-    os.environ.setdefault("TILED_RETRY_ATTEMPTS", "2")
+    os.environ["TILED_RETRY_ATTEMPTS"] = "2"
     import httpx2
     from tiled.client import from_uri
 

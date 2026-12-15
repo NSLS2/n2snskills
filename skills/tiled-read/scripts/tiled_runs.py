@@ -19,6 +19,8 @@ This skill only reads: every request this script makes is a GET.
 from __future__ import annotations
 
 import argparse
+import csv
+import io
 import json
 import math
 import sys
@@ -430,10 +432,13 @@ def cmd_read(api: Api, args: argparse.Namespace, out: Output) -> None:
     values = [data[name][rows] for name in scalars]
     count = len(values[0] if values else times)
     if args.csv:
-        out(",".join(["time", *scalars] if times is not None else scalars))
+        table = io.StringIO()
+        writer = csv.writer(table, lineterminator="\n")
+        writer.writerow(["time", *scalars] if times is not None else scalars)
         for index in range(count):
             row = [repr(float(times[index]))] if times is not None else []
-            out(",".join([*row, *[str(column[index]) for column in values]]))
+            writer.writerow([*row, *[column[index] for column in values]])
+        out(table.getvalue().rstrip("\n"))
         return
     out("event", "time" if times is not None else "", *scalars)
     for index in range(count):
@@ -510,7 +515,11 @@ def cmd_catalogs(api: Api, args: argparse.Namespace, out: Output) -> None:
             [("fields", "")],
             missing_ok=True,
         ):
-            out("migration has the newest run of raw. Either can be read.")
+            # Not proof that both are current: a newer run can sit behind the last five written.
+            out(
+                "migration has the newest run of raw, and its last five written are not newer. "
+                "Not checked: runs in migration that are newer and were written earlier."
+            )
         else:
             out(
                 "migration is behind: it does not have the newest run of raw. Read raw."
@@ -680,6 +689,14 @@ def run(argv: list[str], site_file=None, clock=None, connect=tiled_py.connect) -
             raise tiled_py.connect_failed(exc, where) from None
         out = Output(args.max_output)
         COMMANDS[args.command](Api(client, where), args, out)
+        size = len("\n".join(out.lines)) + 1
+        if getattr(args, "csv", False) and size > args.max_output:
+            # A cut table is a wrong table: write nothing.
+            raise lib.Exit(
+                1,
+                f"The CSV is {size} characters, over --max-output {args.max_output}: nothing written. "
+                "Read fewer --rows or columns, or raise --max-output.",
+            )
         sys.stdout.write(out.text())
     except lib.Exit as exc:
         if exc.message:

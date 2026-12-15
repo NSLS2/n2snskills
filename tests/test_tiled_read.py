@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import csv
 import datetime as dt
 import importlib.util
 import io
@@ -538,9 +539,10 @@ class PyConnect(unittest.TestCase):
             self.assertNotIn("TILED_API_KEY", os.environ)
 
     def test_the_client_is_told_to_repeat_a_failed_request_once_at_most(self):
-        os.environ.pop("TILED_RETRY_ATTEMPTS", None)
-        self.connect()
-        self.assertEqual(os.environ["TILED_RETRY_ATTEMPTS"], "2")
+        # A value already set on the host does not lift the cap.
+        with mock.patch.dict(os.environ, {"TILED_RETRY_ATTEMPTS": "10"}):
+            self.connect()
+            self.assertEqual(os.environ["TILED_RETRY_ATTEMPTS"], "2")
 
     def test_a_credential_already_on_a_request_for_another_host_is_removed(self):
         headers = self.sent(
@@ -879,6 +881,7 @@ class Runs(Base):
             "migration has the newest run of raw",
             self.catalogs(NOW, NOW - 500, copied=True),
         )
+        self.assertIn("Not checked", self.catalogs(NOW, NOW - 500, copied=True))
         out = self.catalogs(NOW - 500, NOW, copied=False)
         self.assertIn("raw is behind", out)
         self.assertIn("sandbox is not a catalog of runs", out)
@@ -975,6 +978,49 @@ class Runs(Base):
             "read", f"chx/raw/{UID}", "--columns", "time", "--rows", "2", nodes=nodes
         )
         self.assertEqual(len(out.splitlines()), 4)
+
+    def test_csv_quotes_what_needs_it_and_reads_back_the_same(self):
+        labels = ["a,b", 'say "hi"', "two\nlines"]
+        columns = {
+            "time": FakeColumn((3,), [NOW, NOW + 1, NOW + 2]),
+            "label": FakeColumn((3,), labels),
+        }
+        nodes = {
+            "chx": FakeNode(
+                raw=FakeNode({UID: FakeNode(primary=FakeNode(data=columns))})
+            )
+        }
+        code, out, _, _, _ = self.runs(
+            "read",
+            f"chx/raw/{UID}",
+            "--columns",
+            "label",
+            "--rows",
+            "3",
+            "--csv",
+            nodes=nodes,
+        )
+        self.assertEqual(code, 0)
+        rows = list(csv.reader(io.StringIO(out)))
+        self.assertEqual(rows[0], ["time", "label"])
+        self.assertEqual([row[1] for row in rows[1:]], labels)
+
+    def test_a_csv_over_the_limit_is_refused_and_nothing_is_written(self):
+        columns = {
+            "time": FakeColumn((500,), [NOW + i for i in range(500)]),
+            "x": FakeColumn((500,), list(range(500))),
+        }
+        nodes = {
+            "chx": FakeNode(
+                raw=FakeNode({UID: FakeNode(primary=FakeNode(data=columns))})
+            )
+        }
+        argv = ["read", f"chx/raw/{UID}", "--columns", "x", "--rows", "500", "--csv"]
+        code, out, err, _, _ = self.runs(*argv, "--max-output", "1000", nodes=nodes)
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("nothing written", err)
+        code, out, _, _, _ = self.runs(*argv, nodes=nodes)
+        self.assertEqual((code, len(out.splitlines())), (0, 501))
 
     def test_long_output_is_cut_and_says_so(self):
         out, _, _ = self.listing(
