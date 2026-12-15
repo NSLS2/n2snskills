@@ -465,6 +465,19 @@ class PyRun(Base):
         self.assertIn("HTTP 503", err)
         self.assertNotIn("Token rejected", err)
 
+    def test_a_token_rejected_while_the_code_runs_names_the_helper(self):
+        code = (
+            "import types\n"
+            "error = RuntimeError('401')\n"
+            "error.response = types.SimpleNamespace(status_code=401)\n"
+            "raise error\n"
+        )
+        status, _, err, _ = self.py("-c", code)
+        self.assertEqual(status, 1)
+        self.assertIn("Token rejected", err)
+        self.assertIn("token-helper", err)
+        self.assertNotIn("Traceback", err)
+
     def test_help_says_the_skill_only_reads(self):
         code, out, _, calls = self.py("--help")
         self.assertEqual((code, calls), (0, []))

@@ -154,7 +154,10 @@ def run(argv: list[str], site_file=None, clock=None, connect=connect) -> int:
         return 1
     except BrokenPipeError:
         return 0
-    except Exception:  # noqa: BLE001 - whatever the recipe raised is shown as Python would show it
+    except Exception as exc:  # noqa: BLE001 - whatever the recipe raised is shown as Python would show it
+        if getattr(getattr(exc, "response", None), "status_code", None) == 401:
+            lib.warn(f"Token rejected (invalid or expired). {where.ask_user}.")
+            return 1
         traceback.print_exc()
         return 1
     finally:
