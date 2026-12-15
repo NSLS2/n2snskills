@@ -280,4 +280,6 @@ print(data["IMAGE_COLUMN"][0, :5, :5])
 
 When the user wants a whole detector column, say how large it is, show a
 small part or a few numbers about one frame (minimum, maximum, mean), and ask
-what they need it for. Do not write it to a file.
+what they need it for. Do not save it to a file. A small table of scalar
+columns is different: when the user asks for a file, it may be saved to the
+path they name (see "Local files" in `SKILL.md`).

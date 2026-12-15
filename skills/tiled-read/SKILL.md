@@ -41,9 +41,9 @@ Reading is the whole job. The user's account may be allowed to write, and
   metadata, writing or registering data, creating or deleting a node, ending
   a session, and creating or revoking an API key. Say that this skill only
   reads, offer to show the current value, and leave the change to the user
-  and their own tools. Do not write the command or the code for them
-  either; the Tiled documentation and the beamline staff are where to send
-  them.
+  and their own tools. Do not write the command or the code that changes
+  the server for them either; the Tiled documentation and the beamline
+  staff are where to send them.
 - **Do not try it to find out** whether the server would refuse.
 - **Do not go around the skill.** No `curl` or other HTTP tool, no client you
   build yourself, no `tiled` command-line tool, no
@@ -79,7 +79,8 @@ access to answers 404, the same as a node that does not exist.
 
 `raw` and `migration` can hold the same runs under the same uids, but two
 different databases stand behind catalogs, and either catalog can be behind
-the other. Look it up; it takes one call:
+the other. Before reading runs at an endstation, look it up once; it takes
+one call:
 
 ```bash
 scripts/tiled_py.py -c '
@@ -89,6 +90,7 @@ zone = ZoneInfo("America/New_York")
 newest = {}
 for name, node in client["chx"].items():
     if "CatalogOfBlueskyRuns" not in [spec.name for spec in node.specs]:
+        print(name, "is not a catalog of runs")
         continue
     if node.is_sql:  # PostgreSQL: the latest of the runs written last
         runs, what = list(node.values().tail(5)), "latest of the last written"
@@ -149,9 +151,12 @@ Python and, where it is useful, as an HTTP one-liner.
   changes the server, signs in or touches credentials. Some of the names,
   not all: `write_*`, `new`, `create_*`, `append_partition`, `register*`,
   `update_metadata`, `replace_metadata`, `patch`, `delete*`, `del node[key]`,
-  `*_api_key`, `login`, `logout`, `authenticate`. It writes no data to files
-  either (`export`, `download`, `to_csv`, `numpy.save`, output sent to a
-  file): show values in the answer.
+  `*_api_key`, `login`, `logout`, `authenticate`.
+- **Local files.** Show values in the answer. A file on the user's machine
+  is not a write to Tiled, so when the user asks for one, a small table
+  (scalar columns, about a megabyte at most) may be saved to the path they
+  name, and code that reads and saves data may be handed over. Never save a
+  detector column or a whole run, and say what was left out.
 - **Small requests.** The server is shared and a catalog holds hundreds of
   thousands of runs. In Python use `.head(N)`, `.tail(N)`, `.first()` and
   `.last()` on `keys()`, `values()` or `items()`, and never `list()` a whole
@@ -166,9 +171,10 @@ Python and, where it is useful, as an HTTP one-liner.
   ([references/catalogs.md](references/catalogs.md)). The wrong sort key is
   not refused quickly: it answers HTTP 500 on MongoDB and runs for a minute
   on PostgreSQL, on a database every beamline shares.
-- **A catalog's total is an estimate.** A node's `structure.count` and
-  `len()` of a whole catalog can disagree: say "about". The count of a
-  search you ran (`len()` or `.meta.count`) can be reported as it is.
+- **The total of a large catalog is an estimate.** Above a few thousand
+  runs, a node's `structure.count` and `len()` can disagree: say "about".
+  A smaller total, and the count of a search you ran (`len()` or
+  `.meta.count`), can be reported as it is.
 - **Times** are Unix seconds (`start.time`). Convert them as the recipes do,
   keep one zone through an answer and name it. `print(run)` shows a time in
   the machine's local zone without saying so.
@@ -178,7 +184,9 @@ Python and, where it is useful, as an HTTP one-liner.
   not guess keys, uids or scan IDs.
 - **Metadata names people and proposals.** A run's own operator, sample and
   proposal are part of its metadata. Do not compile lists of people across
-  runs.
+  runs (who measured, how much): this skill finds data, it does not report
+  on people. Offer the runs of a time range, or counts by plan or by exit
+  status, instead.
 
 ## Errors
 
