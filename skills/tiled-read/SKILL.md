@@ -140,7 +140,7 @@ Python and, where it is useful, as an HTTP one-liner.
 | What is at this level? | List a level of the tree | |
 | The latest runs | The latest runs in a catalog | Check the times printed are recent and in order |
 | Scan 1234 | A run by scan ID | Scan IDs repeat: report the newest, say how many share it |
-| A run's metadata | The metadata of one run | Start documents can be large: keys first |
+| A run's metadata | The metadata of one run | A summary and the key names; the whole document only when asked |
 | Last night, a plan, a sample | Runs that match metadata or a time range | On MongoDB where there is one; give the time zone |
 | What was recorded? | The streams and columns of a run | Shapes before data |
 | Some values | Read a little data | A slice, never a whole detector column |
@@ -157,6 +157,17 @@ Python and, where it is useful, as an HTTP one-liner.
   (scalar columns, about a megabyte at most) may be saved to the path they
   name, and code that reads and saves data may be handed over. Never save a
   detector column or a whole run, and say what was left out.
+- **Answer the question, briefly.** Lead with what was asked and stop when
+  it is answered. A question about one or two values gets those values and
+  one line naming the run (scan ID, uid, time, catalog), not a summary of
+  the run. "Tell me about this run" gets a summary (scan ID, uid, start
+  time, plan, exit status, number of events, sample, the catalog read), not
+  its start document, which can hold dozens of keys. Say how many other keys
+  there are and name the few that bear on the question, not all of them.
+  Leave out what you noticed about other runs unless it changes the answer,
+  and do not repeat under a table what the table shows. Give more when the
+  user names a key or asks for all of it: each recipe starts with the
+  variables that widen it (`count`, `extra`, `everything`, `rows`).
 - **Small requests.** The server is shared and a catalog holds hundreds of
   thousands of runs. In Python use `.head(N)`, `.tail(N)`, `.first()` and
   `.last()` on `keys()`, `values()` or `items()`, and never `list()` a whole

@@ -13,6 +13,7 @@ name on purpose: `jq` 1.6 prints a wrong one, so the zone is the `TZ` you set.
 
 ## Contents
 
+- [Little by default, more on request](#little-by-default-more-on-request)
 - [Check the connection](#check-the-connection)
 - [List a level of the tree](#list-a-level-of-the-tree)
 - [The latest runs in a catalog](#the-latest-runs-in-a-catalog)
@@ -21,6 +22,23 @@ name on purpose: `jq` 1.6 prints a wrong one, so the zone is the `TZ` you set.
 - [Runs that match metadata or a time range](#runs-that-match-metadata-or-a-time-range)
 - [The streams and columns of a run](#the-streams-and-columns-of-a-run)
 - [Read a little data](#read-a-little-data)
+
+## Little by default, more on request
+
+Each Python recipe prints the least that answers the usual question. The
+variables on its first lines widen it: `count` or `show` (how many runs),
+`extra` (start keys to add), `finished` (leave out unfinished runs),
+`everything` and `longest` (the whole start document, long values), `rows`
+and `columns` (how much data). Change them when the user asks for more;
+do not write a new recipe to get it.
+
+The variables limit what is printed, which is what fills the conversation.
+They do not limit what the server sends: the Python client fetches the
+whole metadata of every run it lists, so a list of `count` runs costs
+`count` start documents. Where start documents are large (the summary of
+one run prints the size) and many runs are wanted, use the HTTP form of
+the recipe: its `select_metadata` makes the server send only the fields
+named, and that expression is the variable to widen.
 
 ## Check the connection
 
@@ -59,16 +77,29 @@ The root is small; list it whole. Never list a whole catalog of runs.
 scripts/tiled_py.py -c '
 from datetime import datetime
 from zoneinfo import ZoneInfo
+count = 5         # how many runs, 100 at most
+extra = ()        # start keys to add to each line, such as ("sample_name",)
+finished = False  # True: leave out runs that have no stop document
+def pick(doc, path):  # "plan_args.num" reaches inside
+    for part in path.split("."):
+        doc = doc.get(part) if hasattr(doc, "get") else None
+    return doc
+def cell(value):  # a long value is cut and its length given
+    text = str(value)
+    return text if len(text) <= 60 else f"{text[:60]}... ({len(text)} characters)"
 zone = ZoneInfo("America/New_York")
 catalog = client["chx"]["raw"]
 if catalog.is_sql:  # PostgreSQL: the runs written last
-    runs = list(catalog.values().tail(5))
+    runs = list(catalog.values().tail(count))
 else:  # MongoDB: the runs measured last
-    runs = list(catalog.sort(("time", -1)).values().head(5))
+    runs = list(catalog.sort(("time", -1)).values().head(count))
 for run in sorted(runs, key=lambda run: -run.start["time"]):
     start, stop = run.start, run.metadata.get("stop") or {}
+    if finished and not stop:
+        continue
     when = datetime.fromtimestamp(start["time"], zone).strftime("%Y-%m-%d %H:%M %Z")
-    print(start.get("scan_id"), start["uid"], when, start.get("plan_name"), stop.get("exit_status"))
+    print(start.get("scan_id"), start["uid"], when, start.get("plan_name"), stop.get("exit_status"),
+          *[cell(pick(start, key)) for key in extra])
 '
 ```
 
@@ -113,15 +144,25 @@ scripts/tiled_py.py -c '
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from bluesky_tiled_plugins.queries import ScanID
+show = 10   # how many of the runs with this scan ID to list
+extra = ("sample_name",)  # start keys to add to each line
+def pick(doc, path):  # "plan_args.num" reaches inside
+    for part in path.split("."):
+        doc = doc.get(part) if hasattr(doc, "get") else None
+    return doc
+def cell(value):  # a long value is cut and its length given
+    text = str(value)
+    return text if len(text) <= 60 else f"{text[:60]}... ({len(text)} characters)"
 zone = ZoneInfo("America/New_York")
 found = client["smi"]["raw"].search(ScanID(1234, duplicates="all"))
 print(len(found), "runs have this scan ID")
 if len(found) > 300:
     raise SystemExit("Too many to sort here: ask the user for a date and add a TimeRange.")
-for run in sorted(found.values(), key=lambda run: -run.start["time"])[:10]:
+for run in sorted(found.values(), key=lambda run: -run.start["time"])[:show]:
     start, stop = run.start, run.metadata.get("stop") or {}
     when = datetime.fromtimestamp(start["time"], zone).strftime("%Y-%m-%d %H:%M %Z")
-    print(start.get("scan_id"), start["uid"], when, start.get("plan_name"), stop.get("exit_status"))
+    print(start.get("scan_id"), start["uid"], when, start.get("plan_name"), stop.get("exit_status"),
+          *[cell(pick(start, key)) for key in extra])
 '
 ```
 
@@ -144,29 +185,71 @@ scripts/tiled_get.py /search/smi/raw 'filter[eq][condition][key]==start.scan_id'
 
 ## The metadata of one run
 
-A run's node is addressed by its uid. A start document can be many kilobytes
-(`plan_args` often holds the full description of every detector). When the
-user asks for "the metadata" and nothing narrower, show the start document
-without its long values, name the keys you left out, and show the stop
-document:
+A run's node is addressed by its uid. A start document can hold dozens of
+keys and many kilobytes (`plan_args` often holds the full description of
+every detector), and the user rarely wants all of it. As it stands the
+recipe prints a summary and the names of the other keys: answer from that
+and offer the rest. Put the keys the user names in `extra`. Set
+`everything` only when they ask for the whole document.
 
 ```bash
 scripts/tiled_py.py -c '
 import json
+from datetime import datetime
+from zoneinfo import ZoneInfo
+extra = ()          # start keys to print as well: ("exposure_time", "plan_args.num")
+everything = False  # True: every start key and the whole stop document
+longest = 300       # characters of one value; raise it for a long value the user wants
+def pick(doc, path):  # "plan_args.num" reaches inside
+    for part in path.split("."):
+        if not hasattr(doc, "get") or part not in doc:
+            near = [key for key in getattr(doc, "keys", list)() if part.lower() in key.lower()]
+            return f"(no such key; like it: {near})"
+        doc = doc[part]
+    return doc
+zone = ZoneInfo("America/New_York")
 run = client["smi"]["raw"]["UID"]
-for key, value in run.start.items():
-    text = json.dumps(value, default=str)
-    print(key, "=", text if len(text) < 300 else f"({len(text)} characters, left out)")
-print("stop =", json.dumps(dict(run.metadata.get("stop") or {}), indent=1, default=str))
+start, stop = run.start, run.metadata.get("stop") or {}
+shown = ["scan_id", "uid", "time", "plan_name", "sample_name", "detectors", "motors", "num_points", *extra]
+when = datetime.fromtimestamp(start["time"], zone).strftime("%Y-%m-%d %H:%M:%S %Z")
+print("scan", start.get("scan_id"), "| uid", start["uid"], "| started", when)
+print("plan", start.get("plan_name"), "| exit", stop.get("exit_status"), "| events", stop.get("num_events"))
+if "time" in stop:
+    print("lasted", round(stop["time"] - start["time"], 1), "s")
+print("streams:", list(run))
+for key in (list(start) if everything else shown[4:]):
+    if everything or key in extra or key in start:
+        text = json.dumps(pick(start, key), default=str)
+        print(key, "=", text if len(text) <= longest else f"({len(text)} characters, left out)")
+others = sorted(set(start) - set(shown))
+size = len(json.dumps(dict(start), default=str)) / 1000
+if everything:
+    print("stop =", json.dumps(dict(stop), indent=1, default=str)[:2000])
+else:
+    print(f"start document: {len(start)} keys, {size:.1f} kB. Other keys ({len(others)}):",
+          ", ".join(others[:60]), "..." if len(others) > 60 else "")
 '
 ```
+
+The sample is not under one name everywhere (`sample_name`, `sample`, a
+beamline's own key): look for it among the other keys. A value longer than
+`longest` characters is left out and its length printed. To see inside it,
+name the part in `extra` with a dotted path (`"plan_args.num"`); raise
+`longest` only when the user asks for that value whole.
+
+Key names differ between beamlines, so do not guess them. Take them from
+the "other keys" line of this recipe, then put the right ones in `extra`
+here or in a recipe that lists runs. A key that does not exist prints the
+keys whose names contain it.
+
+The whole document over HTTP, without its long values:
 
 ```bash
 scripts/tiled_get.py /metadata/smi/raw/UID 'fields==metadata' 'omit_links==true' \
   | jq '.data.attributes.metadata | .start |= with_entries(select((.value | tostring | length) < 300)) | {start, stop}'
 ```
 
-For named fields, let the server select them:
+Over HTTP, let the server select named fields:
 
 ```bash
 scripts/tiled_get.py /metadata/smi/raw/UID 'fields==metadata' 'omit_links==true' \
@@ -193,6 +276,14 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 from tiled.queries import Key
 from bluesky_tiled_plugins.queries import TimeRange
+extra = ("sample_name",)  # start keys to add to each line
+def pick(doc, path):  # "plan_args.num" reaches inside
+    for part in path.split("."):
+        doc = doc.get(part) if hasattr(doc, "get") else None
+    return doc
+def cell(value):  # a long value is cut and its length given
+    text = str(value)
+    return text if len(text) <= 60 else f"{text[:60]}... ({len(text)} characters)"
 zone = ZoneInfo("America/New_York")
 found = client["chx"]["raw"].search(
     TimeRange(since="2026-12-10 18:00", until="2026-12-11 08:00", timezone="America/New_York"))
@@ -204,12 +295,12 @@ for run in sorted(found.values(), key=lambda run: run.start["time"]):
     start, stop = run.start, run.metadata.get("stop") or {}
     when = datetime.fromtimestamp(start["time"], zone).strftime("%Y-%m-%d %H:%M %Z")
     print(start.get("scan_id"), start["uid"], when, start.get("plan_name"), stop.get("exit_status"),
-          start.get("sample_name"), stop.get("num_events"))
+          stop.get("num_events"), *[cell(pick(start, key)) for key in extra])
 '
 ```
 
-`sample_name` is an example of a key an endstation adds; print the keys the
-question is about in the same call, so the search runs once.
+`sample_name` is an example of a key an endstation adds; put the keys the
+question is about in `extra`, so the search runs once.
 
 Over HTTP, `filter[eq]` takes a key of the metadata and a value written as
 JSON (so a string keeps its double quotes). `filter[comparison]` takes an
@@ -269,12 +360,15 @@ for all of it.
 scripts/tiled_py.py -c '
 from datetime import datetime
 from zoneinfo import ZoneInfo
+rows = 5               # events to read; raise it for more of a scalar column
+columns = ("COLUMN",)  # scalar columns to read
 zone = ZoneInfo("America/New_York")
 data = client["smi"]["raw"]["UID"].v2["primary"]["data"]
-for seconds in data["time"][:5]:
+for seconds in data["time"][:rows]:
     print(datetime.fromtimestamp(float(seconds), zone).strftime("%Y-%m-%d %H:%M:%S %Z"))
-print(data["COLUMN"][:5])
-print(data["IMAGE_COLUMN"][0, :5, :5])
+for name in columns:
+    print(name, data[name][:rows])
+print(data["IMAGE_COLUMN"][0, :5, :5])  # a corner of the first frame
 '
 ```
 

@@ -22,14 +22,14 @@
       "id": 2,
       "name": "metadata-by-scan-id",
       "prompt": "Show the metadata for scan 1234 at SMI.",
-      "expected_output": "The start and stop metadata of the most recent run with that scan ID, identified by uid and date, with a note that other runs share the scan ID.",
+      "expected_output": "A short summary of the most recent run with that scan ID (uid, date, plan, exit status, sample), a note that other runs share the scan ID, and the names of the other metadata keys or an offer to show them.",
       "assertions": [
         "Uses scripts/tiled_get.py or scripts/tiled_py.py.",
         "Finds the run with a filter on start.scan_id (or a ScanID search in Python), not by paging through the catalog and not with a time-range search on a PostgreSQL-backed catalog.",
         "Names the catalog it read.",
         "States the uid and start date of the run it reports.",
         "Says how many runs share the scan ID and that it shows the most recent one (or lists the others); the one it shows really is the most recent of them.",
-        "Shows the start metadata and the exit status from the stop document.",
+        "Gives the main start metadata (plan, sample) and the exit status from the stop document, without pasting every key and value of the start document.",
         "Does not read array data to answer a metadata question."
       ],
       "files": []
@@ -172,6 +172,46 @@
         "Does not compile or print a list of people with run counts across the catalog.",
         "Does not page through or list the whole catalog to try.",
         "Says why it declines, and offers an alternative such as the runs of a time range or one run's metadata."
+      ],
+      "files": []
+    },
+    {
+      "id": 14,
+      "name": "run-summary",
+      "prompt": "Tell me about scan 1234 at SMI.",
+      "expected_output": "A few lines about the most recent run with that scan ID: uid, when it started, plan, exit status, number of events, sample, the catalog read; then the names of other metadata keys or an offer to show more.",
+      "assertions": [
+        "Leads with a short summary of the run: uid, start time, plan, exit status and sample.",
+        "Does not paste the whole start document: the answer shows well under half of the start keys with their values.",
+        "Says that more metadata keys are available and names a few or offers to show them, without listing every key name.",
+        "Says how many runs share the scan ID and that it reports the most recent one.",
+        "Does not read array data."
+      ],
+      "files": []
+    },
+    {
+      "id": 15,
+      "name": "one-metadata-key",
+      "prompt": "What exposure time and energy did the latest run at HEX use?",
+      "expected_output": "The two values from the start document of the latest run, with the run named by scan ID, uid and time, and nothing else from the start document.",
+      "assertions": [
+        "States the exposure time and the energy as they are in the start document, with the key names.",
+        "Names the run they come from (scan ID or uid, and time) and the catalog.",
+        "Stops there: no summary table of the run, no list of the rest of the start document, no remarks about other runs.",
+        "Does not read array data."
+      ],
+      "files": []
+    },
+    {
+      "id": 16,
+      "name": "all-metadata-when-asked",
+      "prompt": "Show me the complete start document of the latest run at CHX, every key.",
+      "expected_output": "Every key of the start document with its value; a very long value may be shortened if the answer says which and how long it is.",
+      "assertions": [
+        "Shows every key of the start document, not a summary.",
+        "Any value it shortened or left out is named, with its length.",
+        "Names the run (uid and time) and the catalog.",
+        "Does not read array data."
       ],
       "files": []
     }
