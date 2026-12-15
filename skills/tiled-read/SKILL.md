@@ -1,24 +1,28 @@
 ---
 name: tiled-read
-description: Read-only access to metadata and data in Tiled, the NSLS-II data access service, with the user's own token. Use to list what an endstation's catalogs hold, to find Bluesky runs (the latest runs, a run by scan ID or uid, runs by plan, time or any metadata), to read a run's start and stop documents, its streams and columns, and to read small amounts of data. Works as recipes in two forms, Python with the Tiled client already connected, or a one-liner against the HTTP API piped to jq. Use whenever the user asks about runs, scans or measured data at a beamline ("latest runs at CHX", "metadata for scan 1234 at SMI", "what did we measure last night"), mentions Tiled, a catalog, a Bluesky run, a scan ID or a run uid, or wants to look at beamline data, even if they do not say Tiled. It only reads, and declines to write, delete or create API keys whatever the account may do. To migrate code from databroker use databroker-to-tiled; to see why a Tiled request was slow or failed use tempo-traces.
+description: Read-only access to metadata and data in Tiled, the NSLS-II data access service, with the user's own token. Use to list what an endstation's catalogs hold, to find Bluesky runs (the latest runs, a run by scan ID or uid, runs by plan, time or any metadata), to read a run's start and stop documents, its streams and columns, and to read small amounts of data. Its commands print little by default and take arguments for more, so only what is needed is fetched. Use whenever the user asks about runs, scans or measured data at a beamline ("latest runs at CHX", "metadata for scan 1234 at SMI", "what did we measure last night"), mentions Tiled, a catalog, a Bluesky run, a scan ID or a run uid, or wants to look at beamline data, even if they do not say Tiled. It only reads, and declines to write, delete or create API keys whatever the account may do. To migrate code from databroker use databroker-to-tiled; to see why a Tiled request was slow or failed use tempo-traces.
 ---
 
 # Tiled (read-only)
 
 Tiled serves the metadata and data of NSLS-II measurements as a tree of nodes.
-This skill reads it with two scripts in its `scripts/` directory:
+This skill reads it with three scripts in its `scripts/` directory:
 
-| | `scripts/tiled_py.py` | `scripts/tiled_get.py` |
-| --- | --- | --- |
-| What it is | The Tiled Python client, connected, as `client` | One `GET` of the Tiled HTTP API; prints JSON for `jq` |
-| Call | `tiled_py.py -c CODE`, a file, or `-` for standard input | `tiled_get.py PATH [NAME==VALUE ...]` |
-| Good for | Bluesky runs, streams, **data**, anything with several steps. Nearly the same code on every catalog | Listing a level, one node's metadata. Starts in 0.2 s |
-| Limits | The first run downloads packages; about 1 s to start after that | Server info, whoami, `/metadata` and `/search` only; no data |
+| | `scripts/tiled_runs.py` | `scripts/tiled_py.py` | `scripts/tiled_get.py` |
+| --- | --- | --- | --- |
+| What it is | Commands with arguments for the usual questions | The Tiled Python client, connected, as `client` | One `GET` of the HTTP API; prints JSON for `jq` |
+| Call | `tiled_runs.py COMMAND PATH [--option ...]` | `tiled_py.py -c CODE` | `tiled_get.py PATH [NAME==VALUE ...]` |
+| Use it | First, for runs, their metadata and their data | When no command does it | For server info, `whoami`, a raw look at a node |
 
-Both run with [uv](https://docs.astral.sh/uv/). The recipes write
-`scripts/...`: that is relative to this skill's directory, not to where you
-are, so call the scripts by their full path. `--help` on either shows its
-arguments. Use them in place of `curl`, `http` and a client you build
+**Start with `tiled_runs.py`.** Each command prints the least that answers
+the usual question and has options that ask for more. It makes the server
+send only the fields named, so it is also the cheapest on the server and on
+this conversation. The other two are for what it does not cover; their
+recipes are in [references/recipes.md](references/recipes.md).
+
+All run with [uv](https://docs.astral.sh/uv/). `scripts/...` is relative to
+this skill's directory, not to where you are, so call the scripts by their
+full path. Use them in place of `curl`, `http` and a client you build
 yourself: they read the server address from the site file and the token from
 its file, send the token only to that server, and keep it off the command
 line.
@@ -79,38 +83,14 @@ access to answers 404, the same as a node that does not exist.
 
 `raw` and `migration` can hold the same runs under the same uids, but two
 different databases stand behind catalogs, and either catalog can be behind
-the other. Before reading runs at an endstation, look it up once; it takes
-one call:
+the other. Before reading runs at an endstation, look it up once:
 
 ```bash
-scripts/tiled_py.py -c '
-from datetime import datetime
-from zoneinfo import ZoneInfo
-zone = ZoneInfo("America/New_York")
-newest = {}
-for name, node in client["chx"].items():
-    if "CatalogOfBlueskyRuns" not in [spec.name for spec in node.specs]:
-        print(name, "is not a catalog of runs")
-        continue
-    if node.is_sql:  # PostgreSQL: the latest of the runs written last
-        runs, what = list(node.values().tail(5)), "latest of the last written"
-    else:  # MongoDB: the run measured last
-        runs, what = list(node.sort(("time", -1)).values().head(1)), "newest"
-    if not runs:
-        print(name, "is empty")
-        continue
-    newest[name] = max((run.start for run in runs), key=lambda start: start["time"])
-    when = datetime.fromtimestamp(newest[name]["time"], zone).strftime("%Y-%m-%d %H:%M %Z")
-    print(name, "PostgreSQL" if node.is_sql else "MongoDB", len(node), "runs,", what, when)
-if {"raw", "migration"} <= newest.keys():
-    if newest["migration"]["time"] > newest["raw"]["time"]:
-        print("raw is behind: migration has newer runs")
-    elif newest["raw"]["uid"] in client["chx"]["migration"]:
-        print("migration has the newest run of raw")
-    else:
-        print("migration is behind: it does not have the newest run of raw")
-'
+scripts/tiled_runs.py catalogs chx
 ```
+
+It prints one line per catalog (its database, about how many runs, its
+newest run) and a last line that says which one to read.
 
 - **One catalog of runs, or the other is empty:** read it.
 - **`migration` has the newest run of `raw`:** both are current. Read
@@ -122,28 +102,64 @@ if {"raw", "migration"} <= newest.keys():
 - **`raw` is behind:** read `migration`, and say so.
 
 A "last written" time that is old does not mean a `migration` is behind: old
-runs are copied in after new ones, so judge by the line the lookup prints.
+runs are copied in after new ones, so judge by the last line.
 
 Name the catalog you read in every answer. What differs between the two
 databases (sorting, which searches are quick, where the columns are) is in
-[references/catalogs.md](references/catalogs.md); read it before you sort or
-search a catalog over HTTP, or when a request is slow or answers HTTP 500.
+[references/catalogs.md](references/catalogs.md). `tiled_runs.py` handles
+it; read that file before you sort or search with one of the other scripts,
+or when a request is slow or answers HTTP 500.
 
-## Which recipe answers what
+## Which command answers what
 
-The recipes are in [references/recipes.md](references/recipes.md), each as
-Python and, where it is useful, as an HTTP one-liner.
-
-| Question | Recipe | Notes |
+| Question | Command | Prints |
 | --- | --- | --- |
-| Does it work, and who am I? | Check the connection | |
-| What is at this level? | List a level of the tree | |
-| The latest runs | The latest runs in a catalog | Check the times printed are recent and in order |
-| Scan 1234 | A run by scan ID | Scan IDs repeat: report the newest, say how many share it |
-| A run's metadata | The metadata of one run | A summary and the key names; the whole document only when asked |
-| Last night, a plan, a sample | Runs that match metadata or a time range | On MongoDB where there is one; give the time zone |
-| What was recorded? | The streams and columns of a run | Shapes before data |
-| Some values | Read a little data | A slice, never a whole detector column |
+| What is at CHX, which catalog? | `catalogs chx` | One line per catalog, and which to read |
+| The latest runs | `runs chx/raw` | 5 runs: scan ID, uid, start time, plan, exit status |
+| Scan 1234 | `runs smi/raw --scan-id 1234` | Every run with that scan ID, newest first |
+| Last night, a plan, a sample | `runs chx/raw --since ... --until ... --where plan_name=count` | The runs that match, and how many |
+| Tell me about this run | `run chx/raw/UID` | A summary, the streams, the names of the other keys |
+| One setting of a run | `run chx/raw/UID --keys exposure_time` | The summary and that value |
+| What was recorded? | `columns chx/raw/UID` | Each column's shape, type and size |
+| Some values | `read chx/raw/UID --columns motor_x` | The first 5 events, with times |
+
+### Choosing the arguments
+
+Decide what the answer needs before the call, and ask for that. Every
+option that widens a command costs output, so add one only for a reason.
+
+| The user wants | Add | Cost |
+| --- | --- | --- |
+| More runs than 5 | `--count N` (300 at most) | One line per run |
+| A setting on each run of a list (sample, exposure) | `--keys a,b` | One value per key per run; the server sends only those keys |
+| A value inside a key | `--keys plan_args.num` | That value, not the whole key |
+| Only runs that finished | `--finished` | Nothing |
+| A time window | `--since`, `--until` (zone `--tz`, default US Eastern) | Nothing; say in the answer which hours you took |
+| One or two settings of one run | `run ... --keys a,b` | Two lines |
+| The whole start document | `run ... --all` | Every key; 10 kB is common, more happens |
+| A long value in full | `--max-chars N` | That value; without it a long value prints its length only |
+| More events | `read ... --rows N --start M` | One line per event |
+| A table to save | `read ... --csv`, sent to the file the user named | Scalar columns only |
+| A look at an image | `read ... --columns image --frame 3 --corner 8` | A corner of one frame; no option reads a whole detector column |
+
+- **Key names differ between beamlines; do not guess them.** `run PATH/UID`
+  prints the names of every start key of that run for the price of one
+  line. Run it once on a recent run, then use the right names in `--keys`
+  and `--where`. A wrong name prints the names like it.
+- **Find the run first, then ask about it.** `runs` gives the uid; `run`,
+  `columns` and `read` take `catalog/UID` with the whole uid.
+- **Sizes before data.** `columns` before `read`, so you know which columns
+  are scalar and which are detector frames.
+- **Do not widen to be safe.** `--all`, a large `--count` or `--max-chars`
+  are for when the user asked for that much. Output over 20,000 characters
+  is cut and says so: narrow the request before raising `--max-output`.
+- **`--help`** on the script lists every option with an example.
+
+For what no command does (a node that is not a run, a calculation over
+values, a search the options cannot express), use `tiled_py.py -c` or
+`tiled_get.py` with the recipes in
+[references/recipes.md](references/recipes.md), and keep to the same habit:
+print little, and only what was asked.
 
 ## Rules
 
@@ -166,8 +182,8 @@ Python and, where it is useful, as an HTTP one-liner.
   there are and name the few that bear on the question, not all of them.
   Leave out what you noticed about other runs unless it changes the answer,
   and do not repeat under a table what the table shows. Give more when the
-  user names a key or asks for all of it: each recipe starts with the
-  variables that widen it (`count`, `extra`, `everything`, `rows`).
+  user names a key or asks for all of it, with the options under "Choosing
+  the arguments".
 - **Small requests.** The server is shared and a catalog holds hundreds of
   thousands of runs. In Python use `.head(N)`, `.tail(N)`, `.first()` and
   `.last()` on `keys()`, `values()` or `items()`, and never `list()` a whole

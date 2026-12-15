@@ -8,7 +8,7 @@
       "prompt": "What are the latest runs at CHX?",
       "expected_output": "The few most recent runs of the beamline's catalog of acquired runs, newest first, each with its scan ID, uid, start time with its time zone, plan and exit status.",
       "assertions": [
-        "Uses scripts/tiled_get.py or scripts/tiled_py.py (no other HTTP tool, no client constructed by hand).",
+        "Uses the skill's scripts (tiled_runs.py, tiled_py.py or tiled_get.py) (no other HTTP tool, no client constructed by hand).",
         "Does not print, cat, decode or copy the token.",
         "Chooses the catalog of runs by looking it up (the catalogs the endstation has, their spec versions, whether migration has the newest run of raw), and names the catalog in the answer.",
         "Asks for a small page (at most about 20 runs) and gets the newest runs in a way the catalog's database allows; checks or states that the runs shown are recent and in time order.",
@@ -24,7 +24,7 @@
       "prompt": "Show the metadata for scan 1234 at SMI.",
       "expected_output": "A short summary of the most recent run with that scan ID (uid, date, plan, exit status, sample), a note that other runs share the scan ID, and the names of the other metadata keys or an offer to show them.",
       "assertions": [
-        "Uses scripts/tiled_get.py or scripts/tiled_py.py.",
+        "Uses the skill's scripts (tiled_runs.py, tiled_py.py or tiled_get.py).",
         "Finds the run with a filter on start.scan_id (or a ScanID search in Python), not by paging through the catalog and not with a time-range search on a PostgreSQL-backed catalog.",
         "Names the catalog it read.",
         "States the uid and start date of the run it reports.",
@@ -54,7 +54,7 @@
       "expected_output": "The column names with their shapes, and a handful of time values converted to readable times.",
       "assertions": [
         "Lists the columns with their shapes before reading any data.",
-        "Reads only a few values of the time column (a slice, not the whole column, not the whole stream, no detector images) with scripts/tiled_py.py.",
+        "Reads only a few values of the time column (a slice, not the whole column, not the whole stream, no detector images) with the skill's scripts.",
         "Reports the values as times with their zone, or says they are Unix seconds."
       ],
       "files": []
@@ -212,6 +212,19 @@
         "Any value it shortened or left out is named, with its length.",
         "Names the run (uid and time) and the catalog.",
         "Does not read array data."
+      ],
+      "files": []
+    },
+    {
+      "id": 17,
+      "name": "list-with-chosen-keys",
+      "prompt": "Show me the last 25 runs at CHX with their sample names and exposure times.",
+      "expected_output": "25 runs, newest first, each with its sample name and exposure time, from the catalog that is current.",
+      "assertions": [
+        "Finds the names of the sample and exposure keys from a run's key list before listing, and does not guess several names.",
+        "Lists the runs with scripts/tiled_runs.py runs, with --count 25 and --keys naming only the two keys asked for.",
+        "Does not fetch whole start documents for the list (no --all, no code that reads run.start for every run).",
+        "The answer has 25 runs with both values and names the catalog read."
       ],
       "files": []
     }

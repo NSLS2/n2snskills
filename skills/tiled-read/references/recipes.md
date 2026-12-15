@@ -1,5 +1,10 @@
 # Recipes
 
+These are for what `scripts/tiled_runs.py` does not do. For runs, their
+metadata and their data, use its commands first (`SKILL.md`, "Which command
+answers what"): they fetch less and need no code. Each recipe here names the
+command that covers the same ground.
+
 `chx`, `smi`, `raw`, `migration`, `1234`, `UID` and the column names are
 examples; put in the real endstation and the catalog chosen as `SKILL.md`
 says ("Which catalog of runs to read"). `scripts/` is in this skill's directory:
@@ -73,6 +78,8 @@ The root is small; list it whole. Never list a whole catalog of runs.
 
 ## The latest runs in a catalog
 
+The command: `scripts/tiled_runs.py runs chx/raw`.
+
 ```bash
 scripts/tiled_py.py -c '
 from datetime import datetime
@@ -133,6 +140,8 @@ scripts/tiled_get.py /search/smi/migration 'sort==-' 'page[limit]==5' 'fields==m
 
 ## A run by scan ID
 
+The command: `scripts/tiled_runs.py runs smi/raw --scan-id 1234`.
+
 Scan IDs repeat: an endstation resets its counter, so one number can name
 several runs years apart, and some name dozens. Get all of them, then sort:
 sorting a first page only can miss the newest. Report the newest unless the
@@ -184,6 +193,8 @@ scripts/tiled_get.py /search/smi/raw 'filter[eq][condition][key]==start.scan_id'
 ```
 
 ## The metadata of one run
+
+The command: `scripts/tiled_runs.py run smi/raw/UID`.
 
 A run's node is addressed by its uid. A start document can hold dozens of
 keys and many kilobytes (`plan_args` often holds the full description of
@@ -264,6 +275,8 @@ them to identify the run or correct it.
 
 ## Runs that match metadata or a time range
 
+The command: `scripts/tiled_runs.py runs chx/raw --since ... --where plan_name=count`.
+
 Run these searches on a MongoDB-backed `raw` where the endstation has one,
 whichever catalog you read the runs from afterwards. Give a time range
 whenever you can, and give `TimeRange` its `timezone`: the default is the
@@ -325,6 +338,8 @@ yourself.
 
 ## The streams and columns of a run
 
+The command: `scripts/tiled_runs.py columns smi/raw/UID`.
+
 `run.v2` gives the same layout for both kinds of catalog:
 
 ```bash
@@ -350,6 +365,8 @@ scripts/tiled_get.py /search/smi/migration/UID/primary 'fields==structure' 'page
 ```
 
 ## Read a little data
+
+The command: `scripts/tiled_runs.py read smi/raw/UID --columns COLUMN`.
 
 Look at the shapes and sizes first (the recipe above), then read a slice:
 the first few events of a column, or a corner of one frame. Slicing a column
