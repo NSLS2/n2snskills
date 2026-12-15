@@ -48,7 +48,7 @@ ARG values are in sys.argv[1:]. Nothing is printed unless the code prints it.
 
 Examples:
   tiled_py.py -c 'print(list(client))'
-  tiled_py.py -c 'for run in client["A"]["B"].values().tail(5): print(run)'
+  tiled_py.py -c 'for run in client["A"]["B"].values().tail(5): print(run.start["uid"])'
 
 This skill only reads: do not pass code that writes, deletes, signs in or
 creates an API key.
@@ -60,6 +60,10 @@ the code raised; 2 bad arguments.
 
 def connect(base: str, token: str) -> Any:
     """The root node of the Tiled server at `base`, signed in with the token."""
+    # The client reads an API key from the environment even with trust_env=False and would send it to any host.
+    os.environ.pop("TILED_API_KEY", None)
+    # It repeats a failed or slow request up to 10 times; once is enough on a shared server.
+    os.environ.setdefault("TILED_RETRY_ATTEMPTS", "2")
     import httpx2
     from tiled.client import from_uri
 
@@ -76,8 +80,6 @@ def connect(base: str, token: str) -> Any:
                 request.headers.pop("Authorization", None)
             yield request
 
-    # The client reads an API key from the environment even with trust_env=False and would send it to any host.
-    os.environ.pop("TILED_API_KEY", None)
     return from_uri(base, auth=Bearer(), remember_me=False, trust_env=False)
 
 

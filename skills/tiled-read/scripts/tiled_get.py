@@ -14,6 +14,7 @@ failed request.
 
 from __future__ import annotations
 
+import json
 import re
 import sys
 from pathlib import Path
@@ -55,7 +56,7 @@ GET one path of the Tiled HTTP API (below /api/v1) and print the JSON answer.
 
 Paths:
   /                    server version, the queries it supports
-  /auth/whoami         the identity and roles behind the token
+  /auth/whoami         the identity and roles behind the token (API keys and sessions left out)
   /metadata/NODE       one node: structure family, specs, metadata, structure
   /search/NODE         the children of a container, with filters, sorting and paging
 
@@ -123,7 +124,7 @@ def failed(reply: lib.Reply, where: lib.Endpoint) -> lib.Exit:
         )
     elif reply.status == 403:
         lines.append(
-            f"The token has the scope {where.scope}: it reads metadata and data and does nothing else."
+            "The server refused this for the account behind the token. Do not try another way in."
         )
     request_id = reply.headers.get("x-tiled-request-id")
     if request_id:
@@ -131,6 +132,18 @@ def failed(reply: lib.Reply, where: lib.Endpoint) -> lib.Exit:
     if reply.body.strip():
         lines.append(reply.body.strip())
     return lib.Exit(22, "\n".join(lines))
+
+
+def without_credentials(body: str) -> str:
+    """The whoami answer without the account's API keys and sessions, which no recipe needs."""
+    try:
+        answer = json.loads(body)
+    except ValueError:
+        return body
+    if isinstance(answer, dict):
+        for key in ("api_keys", "sessions"):
+            answer.pop(key, None)
+    return json.dumps(answer)
 
 
 def run(argv: list[str], site_file=None, transport=None, clock=None) -> int:
@@ -167,7 +180,10 @@ def run(argv: list[str], site_file=None, transport=None, clock=None) -> int:
             ) from None
         if reply.status >= 300:
             raise failed(reply, where)
-        sys.stdout.write(reply.body if reply.body.endswith("\n") else reply.body + "\n")
+        body = reply.body
+        if path == f"{API}/auth/whoami":
+            body = without_credentials(body)
+        sys.stdout.write(body if body.endswith("\n") else body + "\n")
     except lib.Exit as exc:
         if exc.message:
             lib.warn(exc.message)
