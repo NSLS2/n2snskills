@@ -17,6 +17,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -211,6 +212,19 @@ class GetRequests(Base):
         code, out, err, _ = self.get("/metadata/a", fake=FakeTransport(body))
         self.assertEqual((code, out, err), (0, body + "\n", ""))
 
+    def test_whoami_leaves_out_api_keys_and_sessions(self):
+        body = {
+            "type": "user",
+            "identities": [{"provider": "example", "id": "alice"}],
+            "roles": [{"name": "user"}],
+            "api_keys": [{"first_eight": "made-up1"}],
+            "sessions": [{"uuid": "made-up"}],
+        }
+        code, out, _, _ = self.get("/auth/whoami", fake=FakeTransport(body))
+        self.assertEqual(code, 0)
+        self.assertEqual(sorted(json.loads(out)), ["identities", "roles", "type"])
+        self.assertNotIn("made-up", out)
+
 
 class GetArguments(Base):
     def test_help_prints_usage_and_makes_no_request(self):
@@ -304,10 +318,11 @@ class GetFailures(Base):
         self.assertIn("Token rejected", err)
         self.assertIn("token-helper", err)
 
-    def test_403_names_the_scope(self):
+    def test_403_says_refused_and_not_to_go_around(self):
         code, _, err, _ = self.get("/search/a", fake=FakeTransport("{}", 403))
         self.assertEqual(code, 22)
-        self.assertIn("read_only", err)
+        self.assertIn("HTTP 403", err)
+        self.assertIn("Do not try another way in", err)
 
     def test_a_time_out_exits_28(self):
         def slow(url, headers, timeout):
@@ -439,6 +454,17 @@ class PyRun(Base):
         self.assertIn("ConnectionError", err)
         self.assertNotIn(self.token, err)
 
+    def test_another_failure_to_connect_names_its_status(self):
+        def refused(base, token):
+            error = RuntimeError("server error")
+            error.response = types.SimpleNamespace(status_code=503)
+            raise error
+
+        code, _, err, _ = self.py("-c", "print(1)", connect=refused)
+        self.assertEqual(code, 1)
+        self.assertIn("HTTP 503", err)
+        self.assertNotIn("Token rejected", err)
+
     def test_help_says_the_skill_only_reads(self):
         code, out, _, calls = self.py("--help")
         self.assertEqual((code, calls), (0, []))
@@ -470,11 +496,14 @@ class PyConnect(unittest.TestCase):
         client = types.ModuleType("tiled.client")
         client.from_uri = from_uri
         tiled.client = client
-        patcher = mock.patch.dict(
-            sys.modules, {"httpx2": httpx2, "tiled": tiled, "tiled.client": client}
-        )
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        for patcher in (
+            mock.patch.dict(
+                sys.modules, {"httpx2": httpx2, "tiled": tiled, "tiled.client": client}
+            ),
+            mock.patch.dict(os.environ),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
         self.auth_base = httpx2.Auth
 
     def connect(self):
@@ -492,6 +521,11 @@ class PyConnect(unittest.TestCase):
         with mock.patch.dict(os.environ, {"TILED_API_KEY": "made-up-key"}):
             self.connect()
             self.assertNotIn("TILED_API_KEY", os.environ)
+
+    def test_the_client_is_told_to_repeat_a_failed_request_once_at_most(self):
+        os.environ.pop("TILED_RETRY_ATTEMPTS", None)
+        self.connect()
+        self.assertEqual(os.environ["TILED_RETRY_ATTEMPTS"], "2")
 
     def test_a_credential_already_on_a_request_for_another_host_is_removed(self):
         headers = self.sent(
@@ -521,6 +555,85 @@ class PyConnect(unittest.TestCase):
             "https://storage.example.org/bucket/file.h5",
         ):
             self.assertEqual(self.sent(url), {}, url)
+
+
+class ReadOnlyAudit(unittest.TestCase):
+    """The skill only reads: no recipe in its documents writes, signs in or goes around the two scripts."""
+
+    DOCS = (_SKILL / "SKILL.md", *sorted((_SKILL / "references").glob("*.md")))
+    FORBIDDEN = types.MappingProxyType(
+        {
+            "a call that writes": r"\b(write_\w+|new|create_\w+|append_partition|register\w*|post_document"
+            r"|update_metadata|replace_metadata|patch\w*|post|put|delete\w*|revoke_\w+|login|logout|authenticate"
+            r"|export|download|raw_export|to_csv|to_hdf|to_netcdf|save\w*|tofile)\s*\(",
+            "a deleted node or a file opened for writing": r"^\s*del\s+\w+\[|\bopen\([^)]*[\"\'][wax]|\|\s*tee\b",
+            "another HTTP tool or client": r"\b(curl|wget|httpie|requests|httpx2?|from_uri|from_profile)\b|\bhttp "
+            r"|context\.http_client",
+            "an HTTP method option": r"(^|\s)(-X|--request)\b",
+            "a sign-in": r"\btiled\s+(login|logout|api_key)\b",
+            "an API key": r"api_key|TILED_API_KEY",
+        }
+    )
+    # Output of a command sent to a file. `>/dev/null` and `2>&1` are allowed.
+    REDIRECT = re.compile(r"(?<![0-9&<|=-])>>?\s*(?!/dev/null|&|>)\S")
+
+    def blocks(self):
+        for doc in self.DOCS:
+            for block in re.findall(
+                r"^```\w*\n(.*?)^```", doc.read_text(), re.MULTILINE | re.DOTALL
+            ):
+                yield doc.name, block
+
+    def test_the_documents_have_recipes_to_check(self):
+        names = {name for name, _ in self.blocks()}
+        self.assertEqual(names, {"SKILL.md", "catalogs.md", "recipes.md"})
+
+    def test_no_recipe_writes_signs_in_or_goes_around_the_scripts(self):
+        for name, block in self.blocks():
+            for what, pattern in self.FORBIDDEN.items():
+                found = re.search(pattern, block, re.MULTILINE)
+                self.assertIsNone(
+                    found, f"{name}: {what}: {found and found.group(0)!r}"
+                )
+
+    def test_no_recipe_sends_output_to_a_file(self):
+        for name, block in self.blocks():
+            for line in block.splitlines():
+                if "tiled_" in line or line.lstrip().startswith(("|", "jq", "'")):
+                    self.assertIsNone(
+                        self.REDIRECT.search(line), f"{name}: {line.strip()}"
+                    )
+
+    def test_the_audit_catches_what_it_should(self):
+        for bad in (
+            'run.update_metadata({"a": 1})',
+            'client["a"].write_array(x)',
+            'del client["a"]["b"]',
+            'client["a"].delete_contents("b")',
+            'client["a"].create_container("b")',
+            'numpy.save("out.npy", data)',
+            'open("out.txt", "w").write(text)',
+            "scripts/tiled_get.py /search | tee out.json",
+            "curl -H x https://tiled.example.nsls2.bnl.gov/api/v1/",
+            "scripts/tiled_get.py /search -X PATCH",
+            "tiled login",
+            "node.export('out.csv')",
+            "client.context.http_client.patch(url)",
+        ):
+            hit = any(re.search(p, bad, re.MULTILINE) for p in self.FORBIDDEN.values())
+            self.assertTrue(hit, bad)
+        self.assertIsNotNone(
+            self.REDIRECT.search("scripts/tiled_get.py /search > out.json")
+        )
+        self.assertIsNone(
+            self.REDIRECT.search("scripts/tiled_get.py / 2>&1 >/dev/null")
+        )
+
+    def test_the_skill_says_it_only_reads_and_links_resolve(self):
+        text = self.DOCS[0].read_text()
+        self.assertIn("## This skill only reads", text)
+        for link in re.findall(r"\]\((references/[^)#]+)", text):
+            self.assertTrue((_SKILL / link).is_file(), link)
 
 
 class StartUp(unittest.TestCase):
