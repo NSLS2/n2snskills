@@ -265,6 +265,13 @@ class GetArguments(Base):
                 self.assertEqual((code, fake.calls), (2, []))
                 self.assertIn("page[limit] must be 1 to 300", err)
 
+    def test_an_api_key_parameter_is_refused_without_a_request(self):
+        for name in ("api_key", "API_KEY"):
+            code, out, err, fake = self.get("/search/a", f"{name}==made-up")
+            self.assertEqual((code, out, fake.calls), (2, "", []), name)
+            self.assertIn("api_key", err)
+            self.assertNotIn("made-up", err)
+
 
 class GetFailures(Base):
     def test_404_says_missing_or_no_access_and_keeps_standard_output_empty(self):
@@ -408,14 +415,43 @@ class PyRun(Base):
         self.assertEqual((code, out), (1, ""))
         self.assertNotIn(self.token, err)
 
+    def test_a_rejected_token_names_the_helper_without_a_traceback(self):
+        def rejected(base, token):
+            error = RuntimeError(f"401 for a request with {token}")
+            error.response = types.SimpleNamespace(status_code=401)
+            raise error
+
+        code, out, err, _ = self.py("-c", "print(1)", connect=rejected)
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("Token rejected", err)
+        self.assertIn("token-helper", err)
+        self.assertNotIn("Traceback", err)
+        self.assertNotIn(self.token, err)
+
+    def test_a_connection_that_fails_is_one_line_without_the_token(self):
+        def unreachable(base, token):
+            raise ConnectionError(f"no route for {token}")
+
+        code, out, err, _ = self.py("-c", "print(1)", connect=unreachable)
+        self.assertEqual((code, out), (1, ""))
+        self.assertEqual(len(err.strip().splitlines()), 1, err)
+        self.assertIn(HOST, err)
+        self.assertIn("ConnectionError", err)
+        self.assertNotIn(self.token, err)
+
+    def test_help_says_the_skill_only_reads(self):
+        code, out, _, calls = self.py("--help")
+        self.assertEqual((code, calls), (0, []))
+        self.assertIn("only reads", out)
+
 
 class FakeRequest:
-    def __init__(self, url: str):
+    def __init__(self, url: str, headers: dict[str, str] | None = None):
         parts = urllib.parse.urlsplit(url)
         self.url = types.SimpleNamespace(
             scheme=parts.scheme, host=parts.hostname, port=parts.port
         )
-        self.headers: dict[str, str] = {}
+        self.headers: dict[str, str] = dict(headers or {})
 
 
 class PyConnect(unittest.TestCase):
@@ -452,9 +488,21 @@ class PyConnect(unittest.TestCase):
         self.assertIsInstance(kwargs.pop("auth"), self.auth_base)
         self.assertEqual(kwargs, {"remember_me": False, "trust_env": False})
 
-    def sent(self, url: str) -> dict[str, str]:
+    def test_an_api_key_in_the_environment_is_dropped_before_connecting(self):
+        with mock.patch.dict(os.environ, {"TILED_API_KEY": "made-up-key"}):
+            self.connect()
+            self.assertNotIn("TILED_API_KEY", os.environ)
+
+    def test_a_credential_already_on_a_request_for_another_host_is_removed(self):
+        headers = self.sent(
+            "https://storage.example.org/bucket/file.h5",
+            {"Authorization": "Apikey made-up-key"},
+        )
+        self.assertEqual(headers, {})
+
+    def sent(self, url: str, headers: dict[str, str] | None = None) -> dict[str, str]:
         auth = self.connect()[2]["auth"]
-        request = FakeRequest(url)
+        request = FakeRequest(url, headers)
         self.assertEqual(list(auth.auth_flow(request)), [request])
         return request.headers
 

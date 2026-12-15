@@ -15,12 +15,13 @@ tiled_get.py; the token is held in memory and added only to requests that go to 
 client and its packages are imported after the site file and the token were checked, so a missing token is reported
 at once.
 
-The client has methods that write. They are refused by the server: the token's scope lets it read metadata and
-data and nothing else.
+This skill only reads. The client also has methods that write (write_*, update_metadata, delete and others), and
+this script does not block them: do not pass code that calls one, whatever the account behind the token may do.
 """
 
 from __future__ import annotations
 
+import os
 import sys
 import traceback
 from pathlib import Path
@@ -49,8 +50,11 @@ Examples:
   tiled_py.py -c 'print(list(client))'
   tiled_py.py -c 'for run in client["A"]["B"].values().tail(5): print(run)'
 
-Exit codes: 0 the code ran; 1 no usable site file or token, or the code raised;
-2 bad arguments.
+This skill only reads: do not pass code that writes, deletes, signs in or
+creates an API key.
+
+Exit codes: 0 the code ran; 1 no usable site file or token, no connection, or
+the code raised; 2 bad arguments.
 """
 
 
@@ -68,9 +72,25 @@ def connect(base: str, token: str) -> Any:
             url = request.url
             if url.scheme == "https" and url.host == host and url.port in (None, 443):
                 request.headers["Authorization"] = f"Bearer {token}"
+            else:
+                request.headers.pop("Authorization", None)
             yield request
 
+    # The client reads an API key from the environment even with trust_env=False and would send it to any host.
+    os.environ.pop("TILED_API_KEY", None)
     return from_uri(base, auth=Bearer(), remember_me=False, trust_env=False)
+
+
+def connect_failed(exc: Exception, where: lib.Endpoint) -> lib.Exit:
+    """One line for a connection that failed, in place of the client's traceback."""
+    status = getattr(getattr(exc, "response", None), "status_code", None)
+    if status == 401:
+        return lib.Exit(1, f"Token rejected (invalid or expired). {where.ask_user}.")
+    host = urlsplit(where.base).hostname
+    what = f"HTTP {status}" if status else type(exc).__name__
+    return lib.Exit(
+        1, f"Could not connect to Tiled at {host} ({what}). Do not retry in a loop."
+    )
 
 
 def source(argv: list[str]) -> tuple[str, str, list[str]]:
@@ -108,7 +128,12 @@ def run(argv: list[str], site_file=None, clock=None, connect=connect) -> int:
             scope_key=SCOPE_KEY,
         )
         token = lib.load_token(where, clock or lib.Clock(), "Tiled")
-        client = connect(where.base, token)
+        try:
+            client = connect(where.base, token)
+        except lib.Exit:
+            raise
+        except Exception as exc:  # noqa: BLE001 - any failure to connect is reported in one line, without the token
+            raise connect_failed(exc, where) from None
     except lib.Exit as exc:
         if exc.message:
             lib.warn(exc.message)

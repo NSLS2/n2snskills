@@ -97,6 +97,10 @@ def query(args: list[str], path: str) -> list[tuple[str, str]]:
         if match is None:
             raise usage_error(f"not a NAME==VALUE query parameter: {arg}")
         name, value = match.groups()
+        if name.lower() == "api_key":
+            raise usage_error(
+                "api_key is not accepted: the token from its file is the only credential"
+            )
         if name == PAGE_LIMIT and not (
             value.isascii() and value.isdigit() and 1 <= int(value) <= MAX_PAGE_LIMIT
         ):
