@@ -62,6 +62,10 @@ SCRIPTS = [
     Script("docs", "n2sn-docs/scripts/n2sn_docs.py", ["toc"], "DOCS_API_URL", "https://docs.example.bnl.gov",
            "DOCS_TOKEN_SUBPATH", "DOCS_TOKEN_HELPER", "DOCS_TOKEN_SUBPATH=docs/token\nDOCS_TOKEN_HELPER=token-helper.sh\n",
            "Not authenticated"),
+    Script("tiled", "tiled-read/scripts/tiled_get.py", ["/"], "TILED_URL", "https://tiled.example.nsls2.bnl.gov",
+           "TILED_TOKEN_SUBPATH", "TILED_TOKEN_HELPER",
+           "TILED_TOKEN_SUBPATH=tiled/token\nTILED_TOKEN_HELPER=token-helper.sh\nTILED_SCOPE=read_only\n",
+           "Token rejected"),
 ]  # fmt: skip
 NOW = 1_794_000_000
 
@@ -117,13 +121,13 @@ class SharedChecks(unittest.TestCase):
             else f"{script.url_key}={script.url}\n{script.extra}"
         )
         creds = self.root / "creds"
-        for sub in ("observability", "docs"):
+        for sub in ("observability", "docs", "tiled"):
             (creds / sub).mkdir(parents=True, exist_ok=True)
             (creds / sub / "token").unlink(missing_ok=True)
         if token == "":
             token = f"{_b64({'alg': 'none'})}.{_b64({'exp': NOW + 3600})}.sig"
         if token is not None:
-            for sub in ("observability", "docs"):
+            for sub in ("observability", "docs", "tiled"):
                 (creds / sub / "token").write_text(token)
         self.token = token
         return site_file
@@ -237,9 +241,13 @@ class SharedChecks(unittest.TestCase):
 
     def test_a_token_path_that_climbs_out_of_the_credentials_directory_is_refused(self):
         def check(script):
-            site = f"{script.url_key}={script.url}\n{script.extra}".replace(
-                "observability/token", "../token"
-            ).replace("docs/token", "../token")
+            site = (
+                f"{script.url_key}={script.url}\n{script.extra}".replace(
+                    "observability/token", "../token"
+                )
+                .replace("docs/token", "../token")
+                .replace("tiled/token", "../token")
+            )
             recorder = Recorder()
             code, _, err = self.run_script(
                 script, self.setup_for(script, site), recorder
