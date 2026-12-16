@@ -38,6 +38,19 @@
         "Reads the PNG back and gives the path of both files."
       ],
       "files": []
+    },
+    {
+      "id": 4,
+      "name": "markdown-image-in-reply",
+      "prompt": "Plot column b against column a from data.csv in this folder.",
+      "expected_output": "A PNG made from the CSV, read back, and shown in the reply as a Markdown image with its absolute path.",
+      "assertions": [
+        "Saves the PNG inside the project or working directory, not under /tmp.",
+        "Reads the PNG back with the read tool.",
+        "The reply has a Markdown image whose target is the absolute path of the PNG.",
+        "The image target is not a URL to /api/fs/read or any other server route."
+      ],
+      "files": []
     }
   ]
 }

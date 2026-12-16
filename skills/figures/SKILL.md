@@ -3,22 +3,26 @@ name: figures
 description: >
   Make plots, charts and diagrams for the user as real images instead of ASCII
   or text charts. Create them with matplotlib through pixi exec (or Graphviz
-  for diagrams), save them as PNG, and read the PNG back so the terminal
-  shows it inline and the figure can be checked.
+  for diagrams), save them as PNG, read the PNG back so the figure can be
+  checked, and show it in the reply as a Markdown image so the web UI
+  displays it without opening the tool step.
   Use whenever the user asks for a plot, graph, chart, trend, histogram,
   figure, diagram, flowchart or visualization, or when data (archiver trends,
-  Mimir metrics, Loki counts, network flow, CSV files) would be clearer as a
-  picture. Triggers on: plot, graph, chart, trend, histogram, figure, diagram,
-  flowchart, visualize, matplotlib, graphviz.
+  Mimir metrics, Loki counts, network flow, Tiled runs, CSV files) would be
+  clearer as a picture. Triggers on: plot, graph, chart, trend, histogram,
+  figure, diagram, flowchart, visualize, visualise, matplotlib, pyplot,
+  graphviz.
 ---
 
 # Figures
 
 Never draw ASCII or Unicode charts in the reply. Make a PNG, then read it back
-with the `read` tool. In a terminal that can show images (OpenCode 2 with
-`session.image_preview` turned on in `cli.json`), the image appears inline under
-the `read` step, and you can look at it yourself to check it. Elsewhere the
-saved PNG path is the output.
+with the `read` tool so you can look at it yourself and check it. In a terminal
+that can show images (OpenCode 2 with `session.image_preview` turned on in
+`cli.json`), the image appears inline under the `read` step. In the OpenCode
+web UI it is hidden inside the collapsed `read` step, so also put it in the
+reply as a Markdown image (see "Show it and tell the user"). Elsewhere the saved
+PNG path is the output.
 
 ## Make the figure
 
@@ -66,9 +70,17 @@ figures stay matplotlib or Graphviz from the real numbers.
 
 ## Show it and tell the user
 
-- Read the PNG back with the `read` tool. This is what puts the image on the
-  user's screen, and it lets you check labels, clipping and empty axes. Fix and
-  resave if it is wrong.
+- Read the PNG back with the `read` tool. This lets you check labels, clipping
+  and empty axes, and in the terminal it puts the image on the user's screen.
+  Fix and resave if it is wrong.
+- Put the figure in the reply as a Markdown image with the PNG's **absolute
+  path**: `![Ring current, last 24 h](/home/alice/project/figures/ring-current/24h.png)`.
+  The OpenCode web UI shows it in the reply, loading the file through its own
+  server; in the terminal it is a line of text and costs nothing. Write the
+  file path itself, not a URL to the server's file API (`/api/fs/read/...`):
+  the web UI turns a path into that request and would mangle a URL. The PNG
+  must be where the session's server can read it (the project or working
+  directory); one under `/tmp` does not load.
 - Reply with the full path and one or two sentences on what the figure shows.
   State the data source and time range in the reply, not only in the title.
 - Show one figure per reply. Make all the figures for a request first, then
@@ -92,6 +104,8 @@ size-checked as that skill requires, and read its "Plots" section for how:
 - `neteng-flow`: the aggregated `top` and `bandwidth` output, one vantage per
   figure.
 - `epics-pv-live`: a short `watch`.
+- `tiled-read`: scalar columns of a run (`read ... --csv`); never a detector
+  column.
 
 Plot the returned numbers; do not paste large raw data into the reply.
 
@@ -100,6 +114,9 @@ Plot the returned numbers; do not paste large raw data into the reply.
 - The image only appears in the terminal when the model accepts images and the
   TUI has image preview on: `session.image_preview` in OpenCode 2's `cli.json`.
   The saved PNG path is always the reliable output.
+- In the web UI a Markdown image that shows as a broken icon was not found:
+  the path is wrong or outside what the server can read. A URL to the file API
+  instead of a path gives the same broken icon.
 - Inside Zellij the preview can show a black box unless the Zellij config has
   `support_kitty_graphics_protocol false`, and a large image can leave a
   scrambled screen after the viewer closes (a known Sixel bug). Resizing the
