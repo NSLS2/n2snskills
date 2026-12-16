@@ -121,6 +121,10 @@ raises `KeyError` when there is none. `print(run)` is shorter, but it shows
 only the first 8 characters of the uid and a time in the machine's local
 zone without naming it.
 
+A run that was aborted or that failed has a stop document, so `finished`
+keeps it. For the runs that succeeded, use the command with
+`--exit-status success`.
+
 Over HTTP, MongoDB-backed and then PostgreSQL-backed; only the catalog and
 the sort differ:
 

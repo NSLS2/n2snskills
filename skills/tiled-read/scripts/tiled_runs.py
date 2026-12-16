@@ -54,7 +54,8 @@ What each command prints, and what to add for more:
                             runs started in that window (zone: --tz, default America/New_York)
       --where plan_name=count
                             runs whose start key has that value; may be given more than once
-      --finished            leave out runs that have no stop document
+      --finished            leave out runs that have no stop document; aborted and failed runs stay
+      --exit-status success only runs that ended that way: success, abort or fail
   run chx/raw/UID       a summary of one run, its streams, the size of its start document and the
                         names of its other keys. Take key names from here; do not guess them.
       --keys exposure_time,plan_args.num    the values of those keys as well
@@ -251,8 +252,11 @@ def cmd_runs(api: Api, args: argparse.Namespace, out: Output) -> None:
         "exit": "stop.exit_status",
     }
     fields.update({f"k{index}": start_path(key) for index, key in enumerate(extra)})
+    # --finished and --exit-status are applied here, to the runs read: read a full page, so that --count is the
+    # number of runs printed and not the number looked at.
+    narrowed = args.finished or args.exit_status is not None
     # PostgreSQL cannot sort by time quickly: take the runs written last, or every match, and sort here.
-    limit = PAGE if (sql and wanted) else args.count
+    limit = PAGE if (sql and wanted) or narrowed else args.count
     params = [
         *wanted,
         ("page[limit]", str(limit)),
@@ -265,7 +269,8 @@ def cmd_runs(api: Api, args: argparse.Namespace, out: Output) -> None:
     reply = api.get("search", args.path, params)
     total = (reply.get("meta") or {}).get("count")
     runs = [item["attributes"]["metadata"]["selected"] for item in reply["data"]]
-    runs = sorted(runs, key=lambda run: -(run["time"] or 0))[: args.count]
+    runs = sorted(runs, key=lambda run: -(run["time"] or 0))
+    read = len(runs)
     kind = "PostgreSQL" if sql else "MongoDB"
     out(
         f"{args.path} ({kind}): {total} runs match"
@@ -276,11 +281,17 @@ def cmd_runs(api: Api, args: argparse.Namespace, out: Output) -> None:
         out(
             f"Only {PAGE} of the matches were read, so newer ones may be missing: add --since."
         )
-    unfinished = 0
+    unfinished, other, shown = 0, 0, []
     for run in runs:
-        if args.finished and run["exit"] is None:
+        if len(shown) == args.count:
+            break
+        if narrowed and run["exit"] is None:
             unfinished += 1
             continue
+        if args.exit_status is not None and run["exit"] != args.exit_status:
+            other += 1
+            continue
+        shown.append(run)
         more = [
             f"{key}={cut(run[f'k{index}'], args.max_chars or 60)}"
             for index, key in enumerate(extra)
@@ -295,6 +306,20 @@ def cmd_runs(api: Api, args: argparse.Namespace, out: Output) -> None:
         )
     if unfinished:
         out(f"{unfinished} unfinished left out.")
+    if other:
+        out(f"{other} with another exit status left out.")
+    more_to_read = bool(total and total > read) and not (sql and wanted)
+    if narrowed and len(shown) < args.count and more_to_read:
+        what = (
+            f"with the exit status {args.exit_status}"
+            if args.exit_status is not None
+            else "that are finished"
+        )
+        out(
+            f"The {read} runs read hold {len(shown)} {what}, fewer than --count {args.count}; "
+            "older runs were not read: add --until to look further back."
+        )
+    runs = shown
     for index, key in enumerate(extra):
         if runs and all(run[f"k{index}"] is None for run in runs):
             out(
@@ -577,7 +602,14 @@ def parser() -> argparse.ArgumentParser:
         help="only runs whose start key has this value",
     )
     one.add_argument(
-        "--finished", action="store_true", help="leave out runs with no stop document"
+        "--finished",
+        action="store_true",
+        help="leave out runs with no stop document (aborted and failed runs stay)",
+    )
+    one.add_argument(
+        "--exit-status",
+        choices=("success", "abort", "fail"),
+        help="only runs that ended with this exit status",
     )
     one.add_argument(
         "--max-chars",

@@ -118,6 +118,7 @@ or when a request is slow or answers HTTP 500.
 | --- | --- | --- |
 | What is at CHX, which catalog? | `catalogs chx` | One line per catalog, and which to read |
 | The latest runs | `runs chx/raw` | 5 runs: scan ID, uid, start time, plan, exit status |
+| The last run that succeeded | `runs chx/raw --exit-status success --count 1` | That run, and how many newer ones were left out |
 | Scan 1234 | `runs smi/raw --scan-id 1234` | Every run with that scan ID, newest first |
 | Last night, a plan, a sample | `runs chx/raw --since ... --until ... --where plan_name=count` | The runs that match, and how many |
 | Tell me about this run | `run chx/raw/UID` | A summary, the streams, the names of the other keys |
@@ -135,7 +136,8 @@ option that widens a command costs output, so add one only for a reason.
 | More runs than 5 | `--count N` (300 at most) | One line per run |
 | A setting on each run of a list (sample, exposure) | `--keys a,b` | One value per key per run; the server sends only those keys |
 | A value inside a key | `--keys plan_args.num` | That value, not the whole key |
-| Only runs that finished | `--finished` | Nothing |
+| Only runs that succeeded (or were aborted, or failed) | `--exit-status success` (`abort`, `fail`) | Nothing |
+| Only runs that ended, however they ended | `--finished` | Nothing |
 | A time window | `--since`, `--until` (zone `--tz`, default US Eastern) | Nothing; say in the answer which hours you took |
 | One or two settings of one run | `run ... --keys a,b` | Two lines |
 | The whole start document | `run ... --all` | Every key; 10 kB is common, more happens |
@@ -150,6 +152,13 @@ option that widens a command costs output, so add one only for a reason.
   and `--where`. A wrong name prints the names like it.
 - **Find the run first, then ask about it.** `runs` gives the uid; `run`,
   `columns` and `read` take `catalog/UID` with the whole uid.
+- **A finished run is not a successful run.** `--finished` only leaves out
+  runs that have no stop document: a run that was aborted or that failed has
+  one, and stays in the list. When the user asks for a successful, good or
+  completed run, use `--exit-status success`, and check the exit status
+  printed on the line before calling a run successful. Both options look
+  through the latest 300 runs and print the first `--count` that fit; the
+  output says how many were left out, and when the 300 did not hold enough.
 - **Sizes before data.** `columns` before `read`, so you know which columns
   are scalar and which are detector frames.
 - **Do not widen to be safe.** `--all`, a large `--count` or `--max-chars`
