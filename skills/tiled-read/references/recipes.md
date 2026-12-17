@@ -142,6 +142,14 @@ scripts/tiled_get.py /search/smi/migration 'sort==-' 'page[limit]==5' 'fields==m
 `select_metadata` is a JMESPath expression; its result is in
 `metadata.selected`.
 
+A JMESPath function that meets a value of the wrong type fails the whole
+page, not one run: HTTP 400, "Malformed 'select_metadata' parameter raised
+JMESPathError". A key can change its type over the years of a catalog (a
+mapping in new runs, a list in old ones), so a page of old runs can fail
+where the newest did not. Plain paths (`start.detectors`) never fail; before
+a function, test the type:
+`(type(start.detectors) == 'object' && keys(start.detectors)) || start.detectors`.
+
 ## A run by scan ID
 
 The command: `scripts/tiled_runs.py runs smi/raw --scan-id 1234`.
@@ -334,6 +342,30 @@ scripts/tiled_get.py /search/chx/raw 'filter[eq][condition][key]==start.plan_nam
     'select_metadata=={uid: start.uid, scan_id: start.scan_id, time: start.time}' 'omit_links==true' \
   | TZ=America/New_York jq -c '.meta.count, (.data[].attributes.metadata.selected | .time |= strflocaltime("%Y-%m-%d %H:%M"))'
 ```
+
+To find the runs that **have** a key, whatever its value, do not use
+`filter[keypresent]` on a MongoDB-backed catalog: the server lists the query
+but the catalog answers HTTP 400, "The query type 'KeyPresent' is not
+supported on this node". For a key that holds a string, compare it with the
+empty string instead: `gt ""` is true for every non-empty string and false
+where the key is missing. Two `filter[comparison]` conditions in one request
+combine like any other filters, so give the time range as the second one:
+
+```bash
+scripts/tiled_get.py /search/chx/raw \
+    'filter[comparison][condition][operator]==gt' 'filter[comparison][condition][key]==start.sample_name' \
+    'filter[comparison][condition][value]==""' \
+    'filter[comparison][condition][operator]==ge' 'filter[comparison][condition][key]==start.time' \
+    'filter[comparison][condition][value]==1797000000' \
+    'sort==-time' 'page[limit]==5' 'fields==metadata' \
+    'select_metadata=={uid: start.uid, time: start.time, sample: start.sample_name}' 'omit_links==true' \
+  | jq -c '.data[].attributes.metadata.selected'
+```
+
+`filter[regex]` on a metadata key works on MongoDB but reads every run: on a
+catalog of about a million runs it took 30 to 60 seconds and once ran into
+the time limit. Ask for the key with `select_metadata` and match the text
+yourself on the pages you read.
 
 Where the only catalog is PostgreSQL-backed, the same searches work but are
 slow: tell the user it may take a while, keep the time range short, and make

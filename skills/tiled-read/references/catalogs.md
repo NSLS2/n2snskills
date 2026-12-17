@@ -23,6 +23,8 @@ and for anything that sorts or searches, it matters.
 | Sorting that fails | Any other key, `sort==-` included: HTTP 500 | `sort==-time` runs into the time limit; `sort==-start.time` took 33 s on 250,000 runs. Sort a few results yourself instead |
 | Quick searches | Scan ID, uid, time range, a metadata key with a time range | Scan ID, uid |
 | Slow searches | A metadata key over the whole catalog | Time range, or any other metadata key: seconds on 250,000 runs, the time limit on millions |
+| Runs that have a key | `filter[keypresent]`: HTTP 400, not supported. Use a comparison, `gt ""`, on a string key | Not checked |
+| Text patterns | `filter[regex]` works but reads every run: 30 to 60 s on a million runs | Not checked |
 | Run metadata | `start`, `stop`, `summary` | `start`, `stop` |
 | A stream's columns over HTTP | `UID/STREAM/data`: one array per column | `UID/STREAM`: one array per detector, and a table `internal` with the scalar columns |
 | A stream's columns in Python | `run.v2[STREAM]["data"]` | the same |
