@@ -127,9 +127,10 @@ error and still prints the rows.
 
 `clean()` walks the whole answer before printing. It masks keys as well as
 values. It replaces a value under a key that matches `SENSITIVE_KEY` (password,
-secret, pwd, token, credential, api-key, key names of storage and Service Bus) with
-`[redacted]`; if that value is an object or a list, every value inside it is
-replaced too (an ARM parameter `{"dbPassword": {"type": ..., "value": ...}}`).
+secret, pwd, token, credential, api-key, an `Authorization` key, key names of
+storage and Service Bus) with `[redacted]`; if that value is an object or a list,
+every value inside it is replaced too (an ARM parameter
+`{"dbPassword": {"type": ..., "value": ...}}`).
 One exception: a number or `true`/`false` stays when the key's only secret-like
 word is `token`, because the model catalog gives token limits as strings
 (`"maxContextToken": "128000"`). A number under a password or secret key is

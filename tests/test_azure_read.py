@@ -647,6 +647,28 @@ class Masking(Base):
             },
         )
 
+    def test_authorization_keys_in_structured_headers_are_masked(self):
+        headers = {
+            "Authorization": "Basic " + "dXNlcjpwYXNz",
+            "proxy-authorization": "x",
+            "Accept": "json",
+        }
+        cleaned, count = az.clean(
+            {"headers": headers, "AuthorizationFailed": "no access"}
+        )
+        self.assertEqual(
+            cleaned,
+            {
+                "headers": {
+                    "Authorization": "[redacted]",
+                    "proxy-authorization": "[redacted]",
+                    "Accept": "json",
+                },
+                "AuthorizationFailed": "no access",
+            },
+        )
+        self.assertEqual(count, 2)
+
     def test_prefixed_names_and_quoted_values(self):
         cases = {
             "AZURE_CLIENT_SECRET=fakevalue7 next": "AZURE_CLIENT_SECRET=[redacted] next",

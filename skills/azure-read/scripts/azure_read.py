@@ -102,7 +102,7 @@ TEXT_MASKS: tuple[tuple[re.Pattern[str], str], ...] = (
 )  # fmt: skip
 SENSITIVE_KEY = re.compile(
     r"(?i)password|passwd|pwd|passphrase|secret|token|credential|psk|api[_-]?key|connectionstring|accountkey"
-    r"|sharedaccesskey|primarykey|secondarykey"
+    r"|sharedaccesskey|primarykey|secondarykey|^(?:proxy[-_])?authorization$"
 )
 # Azure writes numbers and flags as strings ("maxContextToken": "128000"). Such a value stays under a key whose only
 # secret-like word is "token" (a count of tokens), never under a password or secret key.
