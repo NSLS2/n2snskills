@@ -41,7 +41,8 @@ without options it changes nothing, makes no request and reads no credential.
 `models` maps an agent id to `provider/model`. Any agent that exists can be
 listed, so a later default is a change to the Ansible variable only.
 
-- An entry that is not `provider/model`, or names an agent that does not exist,
+- An entry that is not `provider/model` (no spaces; the model id may hold more
+  slashes), or names an agent that does not exist,
   logs one warning and is skipped; the other entries still apply. The plugin
   never creates an agent: OpenCode would create one with every permission
   allowed.
@@ -54,8 +55,12 @@ listed, so a later default is a change to the Ansible variable only.
 
 ## Changing a default
 
-In your own `~/.config/opencode/opencode.json` (or a project's), set the model
-on the **agent**:
+In your own `opencode.json` (or a project's), set the model on the **agent**.
+Your file is `$XDG_CONFIG_HOME/opencode/opencode.json`: on NSLS-II hosts the
+`opencode2` and `bwopencode2` wrappers set `XDG_CONFIG_HOME` to
+`~/.config/opencode2`, so on the host it is
+`~/.config/opencode2/opencode/opencode.json` (inside the `bwopencode2` sandbox,
+`~/.config/opencode/opencode.json`):
 
 ```json
 {

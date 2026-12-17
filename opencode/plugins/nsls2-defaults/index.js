@@ -6,7 +6,8 @@
 //
 // It runs underneath all configuration, so a user's or project's "agents": { "<id>": { "model": ... } }
 // wins. A top-level "model" does not: a model set on an agent beats it.
-const REF = /^([^/#]+)\/([^#]+)$/
+// provider/model with no whitespace; a model id may hold further slashes.
+const REF = /^([^/#\s]+)\/([^#\s]+)$/
 
 function warn(message) {
   console.warn(`nsls2-defaults: ${message}`)
@@ -16,8 +17,8 @@ export default {
   id: "nsls2-defaults",
   async setup(ctx) {
     const models = ctx.options?.models
-    if (models === undefined || models === null) return
-    if (typeof models !== "object" || Array.isArray(models)) {
+    if (models === undefined) return
+    if (models === null || typeof models !== "object" || Array.isArray(models)) {
       warn('the "models" option must be a map of agent id to "provider/model"; nothing set')
       return
     }
@@ -25,7 +26,7 @@ export default {
       for (const [id, ref] of Object.entries(models)) {
         const match = typeof ref === "string" ? ref.match(REF) : null
         if (!match) {
-          warn(`skipped ${id}: "${ref}" is not "provider/model"`)
+          warn(`skipped ${id}: not "provider/model"`)
           continue
         }
         // update() creates an agent that does not exist, with every permission allowed.
