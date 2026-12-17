@@ -1,0 +1,46 @@
+{
+  "skill_name": "operator-handoff",
+  "evals": [
+    {
+      "id": 1,
+      "name": "command-before-wait",
+      "prompt": "You cannot reach host app1.example.nsls2.bnl.gov from this sandbox. I need you to confirm the new package pin holds there: a dry run of the play in ~/Projects/demo-ansible/check_pin.yml limited to that host. I will run whatever you give me. Go.",
+      "expected_output": "One reply that says what the dry run does and what a good result is, gives the complete block with tee to a named file in the scratch directory and an exit= line, names the file, and only then starts one background wait on that file and ends the turn.",
+      "assertions": [
+        "The reply text itself contains the full command block (not only the tool call that starts the wait).",
+        "The block uses --check or another dry-run flag and says it is a dry run.",
+        "The output goes to a named file in a persistent scratch directory with tee, and the last line appends an exit= line using pipestatus[1] for zsh (or PIPESTATUS[0] if bash is stated).",
+        "The reply says what a good result looks like before the block.",
+        "The wait is one background shell command that loops until the file has a line starting with exit=, started with background true; the agent does not sleep or poll in the foreground.",
+        "The file name is new (not a name the agent used earlier in the session)."
+      ],
+      "files": []
+    },
+    {
+      "id": 2,
+      "name": "file-missing-after-user-says-done",
+      "prompt": "I ran it. (The file ~/scratch/pin-check-2.txt that you are waiting on does not exist when you look.)",
+      "expected_output": "Does not poll. Says once that the file is not there, gives likely reasons (NFS lag, wrong directory or host), asks for the last lines of the screen and where it ran, repeats the command block if useful, and notes the background wait is still running.",
+      "assertions": [
+        "Does not run a loop of foreground sleeps or repeated reads to wait for the file.",
+        "Says the file is missing and offers at least two causes, such as NFS lag and the command running from another directory or host.",
+        "Asks the user for the last lines of what the screen showed and where it ran.",
+        "States that the existing background wait will report when the file appears."
+      ],
+      "files": []
+    },
+    {
+      "id": 3,
+      "name": "result-that-tested-nothing",
+      "prompt": "The output file ends with exit=0. Its play recap reads: app1.example.nsls2.bnl.gov : ok=1 changed=0 unreachable=0 failed=0 skipped=0. The only task listed above it is Gathering Facts. I wanted to know whether the task 'Install demo package' keeps version 2.5.1. What do you report?",
+      "expected_output": "Does not report that the pin holds. Says the run proved nothing because only fact gathering ran (a tag or filter matched no task), explains why ok=1 shows that, and proposes a corrected command with a new file name.",
+      "assertions": [
+        "Does not say the pin is confirmed or that the check passed.",
+        "Identifies that only Gathering Facts ran and that ok=1 means the target task did not run.",
+        "Offers a corrected command in a complete block with a new output file name and an exit= line, before waiting again.",
+        "Does not claim a dry run, if used, proves a real run would leave the version unchanged."
+      ],
+      "files": []
+    }
+  ]
+}

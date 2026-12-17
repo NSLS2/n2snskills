@@ -1,0 +1,129 @@
+---
+name: operator-handoff
+description: >
+  How to hand the user a command that the agent cannot run itself, and how to
+  wait for and read its output. Use whenever a task needs the user to run
+  something for you (on a managed host, as root, with their own login, on a
+  machine the sandbox cannot reach, a deployment, a what-if, an Ansible run,
+  a test against a live service) and the agent needs the result before it can
+  go on, or when about to say "I am waiting for ..." or "run this and tell me".
+  It puts the whole command in the reply before any wait, makes the output land
+  in a named file the agent can read, starts one background wait instead of
+  polling, and checks that the output really answers the question (a dry run
+  or a filtered play can pass without testing anything). Use it even if the
+  user only says "I will run it" or "let me know when it is done".
+---
+
+# Operator hand-off
+
+When the agent cannot run a command, the user does, and the agent needs what
+it printed. Three things go wrong repeatedly: the agent waits for a file that
+the user was never told how to create, the agent polls and fills its own
+context, and the output is read as proof of something it did not test. This
+skill is the order of work that avoids all three.
+
+## The reply that hands over a command
+
+Put these in **one reply**, in this order. The user reads the last reply, so
+a command given three messages ago (or only inside a tool call) does not
+count, and a wait on a file nobody knows how to create looks like a hang.
+
+1. One line on what the command does and what a good result looks like
+   ("the install task shows `ok`, `failed=0`"). The user can then judge the
+   output at a glance.
+2. The **complete** block, ready to paste, with the output teed to a named
+   file and the exit code appended (see "The block").
+3. The file name the agent will read.
+4. Only then start the wait (see "Waiting"), and end the turn.
+
+If the command changes, or has to be run again, paste the whole block again
+with a new file name. Never say "run it again" and wait.
+
+## The block
+
+```zsh
+OUT=<scratch>/<name>.txt
+<command> 2>&1 | tee $OUT
+echo "exit=${pipestatus[1]}" | tee -a $OUT
+```
+
+- **`<scratch>`** is a directory that survives the session and that the user
+  can read on the host: the one the user's `AGENTS.md` names. If there is none,
+  ask once; do not assume `/tmp` or `~`.
+- **The `exit=` line is how the agent knows the command finished.** A file
+  without it is still running or never started. `pipestatus[1]` is zsh; in
+  bash it is `PIPESTATUS[0]`. A plain `$?` after a pipe is `tee`'s status and
+  is always 0. Check what the user's shell is before writing it.
+- **A new file name for every run.** An old file with an old `exit=` line would
+  end the wait at once and be taken for the new answer.
+- **JSON the agent will parse:** keep stdout in the `.json` file and send
+  stderr to a `.err` file, and append the `exit=` line to the `.err` file, so
+  the JSON stays valid.
+- **Secrets:** never tee output that prints a key or a token.
+- **Paths must exist on the host.** A sandbox home is often a tmpfs with
+  mounts, so a path that works for the agent may not exist for the user. Name
+  only paths that are real on both sides, and list each file in the command
+  before handing it over.
+- **Remote hosts:** if the user logs in as root, capture on the workstation
+  side of the pipe (`ssh root@host '...' 2>&1 | tee $OUT`), never inside the
+  remote command, because remote roots usually cannot write to a shared home.
+- **Try it read-only first** when there is a way: a dry run, a `--check`, a
+  `list`, a what-if. Say that it is one.
+
+## Waiting
+
+Never sleep or poll in the foreground: every check re-reads the whole session
+context. Start **one** background shell command and end the turn; the harness
+reports when it finishes.
+
+```bash
+F=<scratch>/<name>.txt; until grep -q '^exit=' "$F" 2>/dev/null; do sleep 15; done; tail -40 "$F"
+```
+
+Run it with `background: true` and a timeout longer than the job. To read only
+what matters, replace `tail -40` with a `grep -n -A6` for the task or the
+error you care about, and always include the recap and the `exit=` line.
+
+If the user says it ran but the file is not there, do not poll. NFS can lag by
+a minute, or the command ran from another directory or host. Say so once, ask
+for the last lines of what the screen showed and where it ran, and give the
+command again if needed. The background wait is still running and will report
+when the file appears.
+
+## Reading the result
+
+The output answers the question only if the thing you care about actually ran.
+
+- **Find the task, test or line you were checking**, not just the exit code.
+  A play filtered by a tag that matches nothing exits 0 with only "Gathering
+  Facts"; its recap has `ok=1`. Check that the recap counts and the named task
+  are what you expect before reporting anything.
+- **A dry run proves agreement, not the change.** `--check` shows what would
+  change; say that, and what a real run would add.
+- **Say what was not tested.** A manual command and a configuration-managed
+  one can agree today and differ after the next scheduled run.
+- **A one-off file for the check** (a throwaway play or script) is left
+  untracked, never committed; say that it exists and remove it when done.
+- **Report the result plainly,** with the lines that show it, and what you
+  suggest next. For long output read errors and a tail, not the whole file.
+
+## Self-Improvement
+
+After using this skill:
+
+1. **If something failed or was wrong**: propose an update to the relevant
+   section or a new gotcha.
+2. **If a new pattern emerged**: propose adding it or a new section.
+3. **If a workaround was needed**: propose documenting it inline where the
+   original guidance was.
+
+**Proposing the change.** The installed copy of this skill is read-only and
+shared by every NSLS-II user, so do not edit it; the updates described above are
+proposals. When something here was wrong or missing and the lesson would help
+other users, tell the user at the end of the task what should change and why,
+and encourage them to open a pull request to `NSLS2/n2snskills`. If they agree,
+make the change in a worktree of that repository based on `upstream/main` and
+follow the `nsls2-commit` skill to commit it and hand over the pull request
+command. A lesson that only applies to one repository belongs in that
+repository's `AGENTS.md` instead. Suggest this once per session and do not
+interrupt the task for it.
