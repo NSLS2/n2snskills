@@ -930,9 +930,10 @@ def find_group(az: Azure, text: str) -> dict[str, Any]:
         [("$filter", f"displayName eq '{odata(text)}'"), ("$select", GROUP_FIELDS)],
     )
     found = data.get("value") or []
-    if len(found) != 1:
+    if len(found) != 1 or data.get("@odata.nextLink"):
+        more = " or more" if data.get("@odata.nextLink") else ""
         lib.die(
-            f"{len(found)} groups have the display name {text!r}; give the object ID instead."
+            f"{len(found)}{more} groups have the display name {text!r}; give the object ID instead."
         )
     return found[0]
 

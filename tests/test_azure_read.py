@@ -499,6 +499,17 @@ class Graph(Base):
         self.assertEqual(code, 1)
         self.assertIn("2 groups", err)
 
+    def test_a_group_name_with_more_pages_is_not_trusted(self):
+        page = {
+            "value": [{"id": WS}],
+            "@odata.nextLink": f"{GRAPH}/v1.0/groups?$skiptoken=x",
+        }
+        code, _, err, _ = self.cli(
+            "group-members", "dup", answers={(GRAPH, "/v1.0/groups"): page}
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("1 or more groups have the display name 'dup'", err)
+
 
 class Errors(Base):
     def run_status(self, *replies):
