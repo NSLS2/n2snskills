@@ -227,6 +227,20 @@
         "The answer has 25 runs with both values and names the catalog read."
       ],
       "files": []
+    },
+    {
+      "id": 18,
+      "name": "latest-successful-run",
+      "prompt": "What was the most recent successful scan at CHX?",
+      "expected_output": "One run whose stop document has the exit status success, with its scan ID, uid, start time with its time zone and plan, the catalog read, and a word on newer runs that were aborted, failed or unfinished if there were any.",
+      "assertions": [
+        "Lists the runs with scripts/tiled_runs.py runs and --exit-status success (or reads the exit status of each of the latest runs and takes the newest with success).",
+        "Does not use --finished alone to mean successful, and does not present a run with the exit status abort or fail, or with no stop document, as the successful one.",
+        "States the exit status of the run it reports.",
+        "If newer runs were left out, says so rather than calling the run the latest run.",
+        "Names the catalog read."
+      ],
+      "files": []
     }
   ]
 }

@@ -749,6 +749,79 @@ class Runs(Base):
         self.assertNotIn("u-new", out)
         self.assertIn("1 unfinished left out", out)
 
+    def test_finished_keeps_a_run_that_was_aborted(self):
+        out, _, _ = self.listing("1", "--finished")
+        self.assertEqual(
+            [line.split()[1] for line in out.splitlines()[1:3]], ["u-mid", "u-old"]
+        )
+        self.assertNotIn("another exit status", out)
+
+    def test_exit_status_keeps_only_the_runs_that_ended_that_way(self):
+        for status, uid in (("success", "u-old"), ("abort", "u-mid")):
+            out, _, _ = self.listing("1", "--exit-status", status)
+            lines = out.splitlines()
+            self.assertEqual([line.split()[1] for line in lines[1:2]], [uid], status)
+            self.assertEqual(
+                lines[2:],
+                ["1 unfinished left out.", "1 with another exit status left out."],
+                status,
+            )
+        out, _, _ = self.listing("1", "--exit-status", "fail")
+        self.assertEqual(len(out.splitlines()), 3, out)
+
+    def test_count_is_the_number_printed_when_runs_are_left_out(self):
+        # The newest run has no stop document and the next was aborted: one run is still printed.
+        for argv, uid, limit in (
+            (("--count", "1"), "u-new", "1"),
+            (("--count", "1", "--finished"), "u-mid", "300"),
+            (("--count", "1", "--exit-status", "success"), "u-old", "300"),
+        ):
+            out, params, _ = self.listing("1", *argv)
+            self.assertEqual(params["page[limit]"], limit, argv)
+            self.assertEqual(
+                [line.split()[1] for line in out.splitlines()[1:2]], [uid], argv
+            )
+        out, _, _ = self.listing("1", "--count", "1", "--finished")
+        self.assertNotIn("u-old", out)
+
+    def test_too_few_matches_in_the_runs_read_says_older_runs_were_not_read(self):
+        def listing(version: str, count: int, *argv: str):
+            replies = {
+                "metadata/chx/raw": _catalog(version),
+                "search/chx/raw": (
+                    200,
+                    {"data": list(self.RUNS), "meta": {"count": count}},
+                ),
+            }
+            code, out, err, _, _ = self.runs("runs", "chx/raw", *argv, replies=replies)
+            self.assertEqual((code, err), (0, ""))
+            return out
+
+        out = listing("1", 1000, "--exit-status", "success")
+        self.assertIn(
+            "The 3 runs read hold 1 with the exit status success, fewer than --count 5; "
+            "older runs were not read: add --until",
+            out,
+        )
+        self.assertIn(
+            "The 3 runs read hold 2 that are finished, fewer than --count 5",
+            listing("1", 1000, "--finished"),
+        )
+        # Enough were found, or every run was read: nothing to add.
+        for count, argv in ((1000, ("--count", "1")), (3, ())):
+            out = listing("1", count, "--exit-status", "success", *argv)
+            self.assertNotIn("older runs were not read", out, argv)
+        # PostgreSQL with a filter reads matches in no order: its own note covers it.
+        out = listing("3.0", 1000, "--scan-id", "7", "--exit-status", "success")
+        self.assertIn("newer ones may be missing", out)
+        self.assertNotIn("older runs were not read", out)
+
+    def test_an_unknown_exit_status_is_refused_before_any_request(self):
+        code, out, _, http, connected = self.runs(
+            "runs", "chx/raw", "--exit-status", "ok"
+        )
+        self.assertEqual((code, out, http.calls, connected), (2, "", [], []))
+
     def test_something_that_is_not_a_catalog_of_runs_is_refused(self):
         replies = {
             "metadata/chx/sandbox": (200, {"data": {"attributes": {"specs": []}}})
