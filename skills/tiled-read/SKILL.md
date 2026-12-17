@@ -156,9 +156,13 @@ option that widens a command costs output, so add one only for a reason.
   runs that have no stop document: a run that was aborted or that failed has
   one, and stays in the list. When the user asks for a successful, good or
   completed run, use `--exit-status success`, and check the exit status
-  printed on the line before calling a run successful. Both options look
-  through the latest 300 runs and print the first `--count` that fit; the
-  output says how many were left out, and when the 300 did not hold enough.
+  printed on the line before calling a run successful. Both options read
+  one page (up to 300 runs), sort it by start time, and print the first
+  `--count` that fit. MongoDB selects the page by newest start time;
+  PostgreSQL selects last-written runs, or unordered matches when start
+  filters are given, so newer measurements may be missing. Follow the
+  script's PostgreSQL warnings before calling a result the most recent.
+  The output reports skipped runs and warns when the page limits the answer.
 - **Sizes before data.** `columns` before `read`, so you know which columns
   are scalar and which are detector frames.
 - **Do not widen to be safe.** `--all`, a large `--count` or `--max-chars`
