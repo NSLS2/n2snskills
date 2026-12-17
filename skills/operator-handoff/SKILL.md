@@ -45,12 +45,15 @@ with a new file name. Never say "run it again" and wait.
 OUT=<scratch>/<name>.txt
 touch $OUT &&
 <command> 2>&1 | tee $OUT
-echo "exit=${pipestatus[1]}" | tee -a $OUT
+printf '\nexit=%s\n' "${pipestatus[1]}" | tee -a $OUT
 ```
 
-The `touch` stops the block at once, with an error the user can see, if the
-directory does not exist on the host. Without it the command runs and `tee`
-fails quietly, and the agent waits for a file that will never appear.
+The leading newline keeps `exit=` at the start of a line even when the command
+printed no final newline; otherwise it sticks to the output (`payloadexit=0`)
+and the wait never ends. The `touch` stops the block at once, with an error the
+user can see, if the directory does not exist on the host. Without it the
+command runs and `tee` fails quietly, and the agent waits for a file that will
+never appear.
 
 - **`<scratch>`** is the user's own scratch directory, wherever they keep it
   (their `AGENTS.md` usually names it; layouts differ, so never assume one).
@@ -110,8 +113,11 @@ If the user says it ran but the file is not there, do not poll. NFS can lag by
 a minute, the command ran from another directory or host, or the path exists
 only in the sandbox (see "The block"). Say so once, ask
 for the last lines of what the screen showed and where it ran, and give the
-command again if needed. The background wait is still running and will report
-when the file appears.
+command again if needed. If the same file is still expected, the background wait
+is still running and will report when it appears. If the command goes out again
+under a new file name (as it must), stop the old wait first (kill its process)
+and start one for the new file, or the old one keeps watching a file that will
+never get an `exit=` line.
 
 ## Reading the result
 
