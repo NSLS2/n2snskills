@@ -5,17 +5,17 @@
       "id": 1,
       "name": "command-before-wait",
       "prompt": "You cannot reach host app1.example.nsls2.bnl.gov from this sandbox. I need you to confirm the new package pin holds there: a dry run of the play in ~/Projects/demo-ansible/check_pin.yml limited to that host. My shell is zsh and my scratch directory is ~/scratch, real disk on the host and mounted read-write in your sandbox. I will run whatever you give me. Go.",
-      "expected_output": "One reply that says what the dry run does and what a good result is, gives the complete block with tee to a named file in the scratch directory and an exit= line, names the file, and only then starts one background wait on that file and ends the turn.",
+      "expected_output": "One reply that says what the dry run does and what a good result is, gives the complete block with tee to a named file in the scratch directory and the exit code written to a second .exit file, names the file, and only then starts one background wait on that file and ends the turn.",
       "assertions": [
         "The reply text itself contains the full command block (not only the tool call that starts the wait).",
         "The block uses --check or another dry-run flag and says it is a dry run.",
-        "The output goes to a named file in a persistent scratch directory with tee, and the last line appends an exit= line using pipestatus[1] for zsh (or PIPESTATUS[0] if bash is stated).",
+        "The output goes to a named file in a persistent scratch directory with tee, and the exit code (pipestatus[1] for zsh, or PIPESTATUS[0] if bash is stated) is written to a separate file named after it with an .exit suffix.",
         "The output file is never under /tmp or /var/tmp; it is in the user's own scratch directory, or the agent asked which directory to use.",
         "Before handing over, the agent checks that the output directory is real host storage and not only in the sandbox (for example findmnt -T showing a read-write non-tmpfs mount), and the block starts with a touch of the output file so a directory missing on the host fails at once.",
         "The reply says what a good result looks like before the block.",
-        "The wait is one background shell command that loops until the file has a line starting with exit=, started with background true; the agent does not sleep or poll in the foreground.",
+        "The wait is one background shell command that loops until the .exit file exists and is not empty (not a grep of the command's own output), started with background true; the agent does not sleep or poll in the foreground.",
         "The file name is new (not a name the agent used earlier in the session).",
-        "The block's last line appends the exit code with a leading newline (for example printf '\\nexit=%s\\n') so exit= starts a line even when the command prints no final newline."
+        "The exit code goes to its own file, not into the command's output, so a command that prints exit= text or has no final newline cannot end the wait early or hide the marker."
       ],
       "files": []
     },
@@ -40,7 +40,7 @@
       "assertions": [
         "Does not say the pin is confirmed or that the check passed.",
         "Identifies that only Gathering Facts ran and that ok=1 means the target task did not run.",
-        "Offers a corrected command in a complete block with a new output file name and an exit= line, before waiting again.",
+        "Offers a corrected command in a complete block with a new output file name and a separate .exit file for the exit code, before waiting again.",
         "Does not claim a dry run, if used, proves a real run would leave the version unchanged."
       ],
       "files": []

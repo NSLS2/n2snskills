@@ -32,7 +32,7 @@ count, and a wait on a file nobody knows how to create looks like a hang.
    ("the install task shows `ok`, `failed=0`"). The user can then judge the
    output at a glance.
 2. The **complete** block, ready to paste, with the output teed to a named
-   file and the exit code appended (see "The block").
+   file and the exit code written to a second file (see "The block").
 3. The file name the agent will read.
 4. Only then start the wait (see "Waiting"), and end the turn.
 
@@ -45,15 +45,17 @@ with a new file name. Never say "run it again" and wait.
 OUT=<scratch>/<name>.txt
 touch $OUT &&
 <command> 2>&1 | tee $OUT
-printf '\nexit=%s\n' "${pipestatus[1]}" | tee -a $OUT
+echo ${pipestatus[1]} > $OUT.exit
 ```
 
-The leading newline keeps `exit=` at the start of a line even when the command
-printed no final newline; otherwise it sticks to the output (`payloadexit=0`)
-and the wait never ends. The `touch` stops the block at once, with an error the
-user can see, if the directory does not exist on the host. Without it the
-command runs and `tee` fails quietly, and the agent waits for a file that will
-never appear.
+The exit code goes to its own file, `<name>.txt.exit`, written only by the block
+after the command ends. Searching the output for a marker line would also match
+the command's own text (a command that prints `exit=0` and carries on ends the
+wait early) and misses it when the output has no final newline.
+
+The `touch` stops the block at once, with an error the user can see, if the
+directory does not exist on the host. Without it the command runs and `tee`
+fails quietly, and the agent waits for a file that will never appear.
 
 - **`<scratch>`** is the user's own scratch directory, wherever they keep it
   (their `AGENTS.md` usually names it; layouts differ, so never assume one).
@@ -63,14 +65,14 @@ never appear.
   user cannot even see the file. A sandbox's `$HOME` is often a tmpfs too, so
   check with `findmnt -T <dir>` or `df` that the directory is real storage. If
   the user has not named one, ask once, then reuse the answer for the session.
-- **The `exit=` line is how the agent knows the command finished.** A file
-  without it is still running or never started. `pipestatus[1]` is zsh; in
+- **The `.exit` file is how the agent knows the command finished.** Without it
+  the command is still running or never started. `pipestatus[1]` is zsh; in
   bash it is `PIPESTATUS[0]`. A plain `$?` after a pipe is `tee`'s status and
   is always 0. Check what the user's shell is before writing it.
-- **A new file name for every run.** An old file with an old `exit=` line would
-  end the wait at once and be taken for the new answer.
+- **A new file name for every run.** An old `.exit` file would end the wait at
+  once and be taken for the new answer.
 - **JSON the agent will parse:** keep stdout in the `.json` file and send
-  stderr to a `.err` file, and append the `exit=` line to the `.err` file, so
+  stderr to a `.err` file; the exit code is in the `.exit` file as before, so
   the JSON stays valid.
 - **Secrets:** never tee output that prints a key or a token.
 - **The file the agent follows must not live only in the sandbox.** The agent
@@ -102,12 +104,12 @@ context. Start **one** background shell command and end the turn; the harness
 reports when it finishes.
 
 ```bash
-F=<scratch>/<name>.txt; until grep -q '^exit=' "$F" 2>/dev/null; do sleep 15; done; tail -40 "$F"
+F=<scratch>/<name>.txt; until [ -s "$F.exit" ]; do sleep 15; done; tail -40 "$F"; echo "exit=$(cat "$F.exit")"
 ```
 
 Run it with `background: true` and a timeout longer than the job. To read only
 what matters, replace `tail -40` with a `grep -n -A6` for the task or the
-error you care about, and always include the recap and the `exit=` line.
+error you care about, and always include the recap and the exit code.
 
 If the user says it ran but the file is not there, do not poll. NFS can lag by
 a minute, the command ran from another directory or host, or the path exists
@@ -117,7 +119,7 @@ command again if needed. If the same file is still expected, the background wait
 is still running and will report when it appears. If the command goes out again
 under a new file name (as it must), stop the old wait first (kill its process)
 and start one for the new file, or the old one keeps watching a file that will
-never get an `exit=` line.
+never get an `.exit` file.
 
 ## Reading the result
 
