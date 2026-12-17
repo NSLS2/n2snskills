@@ -102,10 +102,17 @@ def print_token_suffixes(file=None) -> None:
         print("  (none found)", file=file)
         print(file=file)
         print(
-            "  Export GH_TOKEN_<SUFFIX> in your shell, or start the sandbox with a GitHub",
+            "  Export GH_TOKEN_<SUFFIX> in your shell, start the sandbox with a GitHub",
             file=file,
         )
-        print("  token (--github-tokens or --n2c-token github).", file=file)
+        print(
+            "  token (--github-tokens or --n2c-token github), or, in the NSLS-II Assistant,",
+            file=file,
+        )
+        print(
+            "  connect GitHub on its Connections page (/_assistant/connections).",
+            file=file,
+        )
 
 
 def build_env(suffix: str | None) -> tuple[dict[str, str], str]:

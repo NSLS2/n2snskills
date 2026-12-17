@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# slack-read <command> [args...]: runs slack_read.py (uv, pinned dependencies); see SKILL.md.
+exec "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/slack_read.py" "$@"

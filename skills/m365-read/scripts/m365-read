@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# m365-read <command> [args...]: runs m365_read.py (uv); see SKILL.md.
+exec "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/m365_read.py" "$@"
