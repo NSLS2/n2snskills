@@ -10,6 +10,7 @@ and for anything that sorts or searches, it matters.
 - [How `migration` is filled](#how-migration-is-filled)
 - [Which one a catalog is](#which-one-a-catalog-is)
 - [Is `migration` behind `raw`?](#is-migration-behind-raw)
+- [When `raw` cannot serve the data of an old run](#when-raw-cannot-serve-the-data-of-an-old-run)
 
 ## How they differ
 
@@ -96,3 +97,27 @@ run of raw" shows that `migration` is not behind; it does not show that
 written to `migration`, which catches the usual case, but a newer run
 written before five older ones were copied in is not seen. When it matters
 that nothing newer exists, list the latest runs of both catalogs.
+
+## When `raw` cannot serve the data of an old run
+
+A MongoDB-backed `raw` can list a run, show its metadata and the shape of
+its columns, and still answer HTTP 500 for the data of every column: the
+files of older runs are no longer where that catalog looks for them. The
+same run can read from `migration`, which has its own copy of where the
+data is. So when the data of an old run answers HTTP 500 in `raw`:
+
+- Ask once, not in a loop, and try the same uid in `migration` with one
+  small slice.
+- Expect a whole period to behave this way, not single runs. Find where it
+  ends with a few runs spread over time, one small read each, before reading
+  many runs; the boundary is not always one clean date.
+- Look at the shapes again in the catalog you read. A column that `raw`
+  shows as one event holding a fixed, zero-padded buffer, shape
+  `(1, BUFFER)`, can be `(ROWS, 1)` in `migration`, with only the rows that
+  were written. The values are the same.
+- The columns can differ as well. A detector stream of an old run can hold
+  the images only, without the per-frame sums that later runs have. Do not
+  read the images to make up for it.
+- Listing the keys of a stream node in Python can run into the time limit
+  on a PostgreSQL-backed catalog. `scripts/tiled_runs.py columns PATH/UID
+  --stream NAME` answers quickly.
