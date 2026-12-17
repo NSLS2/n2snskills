@@ -11,6 +11,7 @@ import io
 import json
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -25,6 +26,7 @@ sys.dont_write_bytecode = (
 )
 
 SKILL = pathlib.Path(__file__).resolve().parents[1] / "skills" / "nsls2-repo-setup"
+HAS_GIT = shutil.which("git") is not None
 
 
 def load(path, name):
@@ -370,6 +372,47 @@ class ScanTests(unittest.TestCase):
             result["yaml-custom-tags"], {"!vault": ["roles/a/vars/main.yml"]}
         )
         self.assertTrue(result["check-yaml-unsafe"])
+
+    @unittest.skipUnless(HAS_GIT, "needs git")
+    def test_new_repository_with_nothing_committed(self):
+        files = {
+            "pixi.toml": "[workspace]\n",
+            "pixi.lock": "version: 6\n",
+            "site/package.json": '{"devDependencies": {"vite": "1"}}\n',
+            "data/raw.json": "{}\n",
+            ".gitignore": "data/\n",
+        }
+
+        def git(root, *args):
+            subprocess.run(
+                ["git", "-C", str(root), *args], check=True, capture_output=True
+            )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            write(root, files)
+            git(root, "init", "-q")
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                listed = detect.list_files(root, use_git=True)
+                result = detect.scan(root, use_git=True)
+            # nothing is tracked yet: the files that would be added are used
+            self.assertEqual(
+                listed, [".gitignore", "pixi.lock", "pixi.toml", "site/package.json"]
+            )
+            self.assertIn("no tracked files", err.getvalue())
+            self.assertEqual(result["node-dirs"], ["site"])
+            self.assertEqual(
+                result["pixi-manifests"],
+                [{"manifest": "pixi.toml", "lock-tracked": True}],
+            )
+
+            # once something is tracked, only tracked files count, without a note
+            git(root, "add", "pixi.toml")
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                self.assertEqual(detect.list_files(root, use_git=True), ["pixi.toml"])
+            self.assertEqual(err.getvalue(), "")
 
     def test_render_and_main(self):
         with tempfile.TemporaryDirectory() as tmp:

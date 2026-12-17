@@ -49,6 +49,18 @@ Python (ruff) and shell (shellcheck) stay marked OPTIONAL in the base template.
   `--error-on-warnings`. `biome-check` also sorts imports; an existing repository
   that does not sort them uses `biome-format` and `biome-lint` instead and adopts
   sorting in a separate change.
+  Biome renames settings between releases and reports the old name as
+  deprecated (`rules.recommended` became `rules.preset`): after filling the
+  template or changing the version, run `npx biome migrate --write` in the
+  directory of `biome.json` and commit what it changes.
+  The Biome binary that npm installs needs glibc 2.29, and RHEL 8 has 2.28, so
+  on such a host the hook fails with `GLIBC_2.29 not found`. Install
+  the static build of the same version in a directory outside the repository
+  (`npm init -y` there, then
+  `npm install --force @biomejs/cli-linux-x64-musl@<version>`; `--force`
+  because the package is marked for musl hosts) and set `BIOME_BINARY` to its
+  `node_modules/@biomejs/cli-linux-x64-musl/biome` file before running the
+  hooks. CI is not affected. Put this in the repository's `AGENTS.md`.
 - **Release binaries** (hadolint, dotenv-linter, editorconfig-checker) are not on
   conda-forge. `assets/scripts/install_tools.py` (copy to
   `scripts/install_tools.py`) downloads each from its GitHub release, checks the

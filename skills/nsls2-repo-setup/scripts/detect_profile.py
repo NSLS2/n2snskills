@@ -9,7 +9,9 @@ Usage: detect_profile.py [--json] [--no-git] [REPO_DIR]   (default: .)
 
 Read-only; uses only the standard library. Looks at the tracked
 files (``git ls-files``; ``--no-git`` walks the directory instead) and prints
-``key: value`` lines, or JSON with ``--json``:
+``key: value`` lines, or JSON with ``--json``. In a new repository with no
+tracked file yet it looks at the untracked files that git does not ignore,
+and says so on standard error:
 
   python-dirs, node-dirs      directories with a Python project / package.json
   fastapi                     FastAPI is a dependency
@@ -85,15 +87,30 @@ KEY_PREFIX_RE = re.compile(r"^\s*(?:-\s+)*")
 BLOCK_RE = re.compile(r"(?::|^\s*-)\s*(?:![^\s]+\s+)?(?:&\S+\s+)?[|>][+-]?[0-9]?\s*$")
 
 
+def git_files(root, *options):
+    out = subprocess.run(
+        ["git", "-C", str(root), "ls-files", "-z", *options],
+        check=True,
+        capture_output=True,
+    ).stdout.decode("utf-8", "surrogateescape")
+    return sorted(p for p in out.split("\0") if p and (root / p).is_file())
+
+
 def list_files(root, use_git):
     if use_git:
         try:
-            out = subprocess.run(
-                ["git", "-C", str(root), "ls-files", "-z"],
-                check=True,
-                capture_output=True,
-            ).stdout.decode("utf-8", "surrogateescape")
-            return sorted(p for p in out.split("\0") if p and (root / p).is_file())
+            files = git_files(root)
+            if not files:
+                # A new repository: nothing is tracked before the first commit.
+                # Look at the files that would be added (untracked, not ignored).
+                files = git_files(root, "--others", "--exclude-standard")
+                if files:
+                    print(
+                        "detect_profile.py: no tracked files; looking at the "
+                        "untracked files that git does not ignore",
+                        file=sys.stderr,
+                    )
+            return files
         except (OSError, subprocess.CalledProcessError):
             pass
     files = []
