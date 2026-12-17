@@ -47,6 +47,8 @@ listed, so a later default is a change to the Ansible variable only.
   never creates an agent: OpenCode would create one with every permission
   allowed.
 - `models` that is not a map logs one warning and sets nothing.
+- A model that is already set on the agent, by an agent file or an earlier
+  plugin, is kept: a default only fills in a missing one.
 - No variant (`#high`) is supported.
 - **The `package` path must be exactly `/etc/opencode/plugins/nsls2-defaults`.**
   OpenCode identifies a plugin by the path it is loaded from, and another path
@@ -72,10 +74,12 @@ Your file is `$XDG_CONFIG_HOME/opencode/opencode.json`: on NSLS-II hosts the
 ```
 
 **A top-level `"model"` does not replace a default.** A model set on an agent
-beats the top-level one, so with only `"model": "..."` in your configuration,
-`build` and `plan` still start on the site default. The top-level model applies
-to agents that have no default. Set `agents.<id>.model` instead, or choose the
-model in the session (`/models`), which beats both.
+beats the top-level one, and a plugin cannot see the top-level model (checked on
+OpenCode 2.5.1: `ctx.model.default()` does not report it), so with only
+`"model": "..."` in your configuration, `build` and `plan` still start on the
+site default. The top-level model applies to agents that have no default. Set
+`agents.<id>.model` instead, or choose the model in the session (`/models`),
+which beats both.
 
 ## Keeping the defaults valid
 

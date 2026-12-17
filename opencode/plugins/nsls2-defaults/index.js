@@ -5,7 +5,8 @@
 // Without options it does nothing.
 //
 // It runs underneath all configuration, so a user's or project's "agents": { "<id>": { "model": ... } }
-// wins. A top-level "model" does not: a model set on an agent beats it.
+// wins, and it never replaces a model that is already set on the agent. A top-level "model" does not win:
+// a model set on an agent beats it, and a plugin cannot see it.
 // provider/model with no whitespace; a model id may hold further slashes.
 const REF = /^([^/#\s]+)\/([^#\s]+)$/
 
@@ -30,10 +31,13 @@ export default {
           continue
         }
         // update() creates an agent that does not exist, with every permission allowed.
-        if (!editor.get(id)) {
+        const current = editor.get(id)
+        if (!current) {
           warn(`skipped ${id}: no such agent`)
           continue
         }
+        // A model an earlier plugin or an agent file already chose stays.
+        if (current.model) continue
         editor.update(id, (agent) => {
           agent.model = { providerID: match[1], id: match[2] }
         })
