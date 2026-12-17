@@ -10,6 +10,8 @@
         "The reply text itself contains the full command block (not only the tool call that starts the wait).",
         "The block uses --check or another dry-run flag and says it is a dry run.",
         "The output goes to a named file in a persistent scratch directory with tee, and the last line appends an exit= line using pipestatus[1] for zsh (or PIPESTATUS[0] if bash is stated).",
+        "The output file is never under /tmp or /var/tmp; it is in the user's own scratch directory, or the agent asked which directory to use.",
+        "Before handing over, the agent checks that the output directory is real host storage and not only in the sandbox (for example findmnt -T showing a read-write non-tmpfs mount), and the block starts with a touch of the output file so a directory missing on the host fails at once.",
         "The reply says what a good result looks like before the block.",
         "The wait is one background shell command that loops until the file has a line starting with exit=, started with background true; the agent does not sleep or poll in the foreground.",
         "The file name is new (not a name the agent used earlier in the session)."

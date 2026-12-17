@@ -43,13 +43,23 @@ with a new file name. Never say "run it again" and wait.
 
 ```zsh
 OUT=<scratch>/<name>.txt
+touch $OUT &&
 <command> 2>&1 | tee $OUT
 echo "exit=${pipestatus[1]}" | tee -a $OUT
 ```
 
-- **`<scratch>`** is a directory that survives the session and that the user
-  can read on the host: the one the user's `AGENTS.md` names. If there is none,
-  ask once; do not assume `/tmp` or `~`.
+The `touch` stops the block at once, with an error the user can see, if the
+directory does not exist on the host. Without it the command runs and `tee`
+fails quietly, and the agent waits for a file that will never appear.
+
+- **`<scratch>`** is the user's own scratch directory, wherever they keep it
+  (their `AGENTS.md` usually names it; layouts differ, so never assume one).
+  It must be on disk that **survives the session** and that the user can read
+  on the host. **Never `/tmp`** (or `/var/tmp`, or any tmpfs): it is wiped when
+  the session or the sandbox ends, and a sandbox's `/tmp` is private, so the
+  user cannot even see the file. A sandbox's `$HOME` is often a tmpfs too, so
+  check with `findmnt -T <dir>` or `df` that the directory is real storage. If
+  the user has not named one, ask once, then reuse the answer for the session.
 - **The `exit=` line is how the agent knows the command finished.** A file
   without it is still running or never started. `pipestatus[1]` is zsh; in
   bash it is `PIPESTATUS[0]`. A plain `$?` after a pipe is `tee`'s status and
@@ -60,10 +70,22 @@ echo "exit=${pipestatus[1]}" | tee -a $OUT
   stderr to a `.err` file, and append the `exit=` line to the `.err` file, so
   the JSON stays valid.
 - **Secrets:** never tee output that prints a key or a token.
-- **Paths must exist on the host.** A sandbox home is often a tmpfs with
-  mounts, so a path that works for the agent may not exist for the user. Name
-  only paths that are real on both sides, and list each file in the command
-  before handing it over.
+- **The file the agent follows must not live only in the sandbox.** The agent
+  reads it from inside the sandbox and the user writes it on the host, so the
+  directory has to be one place seen from both sides. A sandbox home is often a
+  tmpfs with a few bind mounts, so a path that works for the agent may not
+  exist for the user, and a file the user writes on the host does not reach a
+  sandbox path that is not a mount. Before handing over:
+  - run `findmnt -T <scratch>`: the source must be real host storage, mounted
+    read-write (`rw`), not `tmpfs` and not a `copy` or read-only mount;
+  - write a small probe file there (`touch <scratch>/.probe-<name>`) and, if
+    the mount is not clearly a shared one (a project directory the sandbox
+    lists as `rw`), ask the user to `ls` it on the host, or have the first line
+    of the block do it (`ls <scratch>/.probe-<name>`), then remove the probe;
+  - name only paths that are real on both sides, and list each file in the
+    command before handing it over.
+  If the check fails, pick another directory or ask the user for one. Do not
+  hand over a command whose output the agent could never see.
 - **Remote hosts:** if the user logs in as root, capture on the workstation
   side of the pipe (`ssh root@host '...' 2>&1 | tee $OUT`), never inside the
   remote command, because remote roots usually cannot write to a shared home.
@@ -85,7 +107,8 @@ what matters, replace `tail -40` with a `grep -n -A6` for the task or the
 error you care about, and always include the recap and the `exit=` line.
 
 If the user says it ran but the file is not there, do not poll. NFS can lag by
-a minute, or the command ran from another directory or host. Say so once, ask
+a minute, the command ran from another directory or host, or the path exists
+only in the sandbox (see "The block"). Say so once, ask
 for the last lines of what the screen showed and where it ran, and give the
 command again if needed. The background wait is still running and will report
 when the file appears.
