@@ -422,6 +422,19 @@ class Logs(Base):
         )
         self.assertIn("PrimaryResult: 1 more rows", err)
 
+    def test_a_workspace_name_is_not_trusted_when_the_listing_is_cut_short(self):
+        path = f"{SUBP}/providers/Microsoft.OperationalInsights/workspaces"
+        page = {
+            "value": [{"name": "law-one", "properties": {"customerId": WS}}],
+            "nextLink": f"https://management.azure.com{path}?api-version=2025-02-01&%24skiptoken=abc",
+        }
+        with mock.patch.object(az, "MAX_PAGES", 1):
+            code, _, err, _ = self.cli(
+                "logs", "law-one", "T", answers={(ARM, path): page}
+            )
+        self.assertEqual(code, 1)
+        self.assertIn("No single workspace named law-one", err)
+
     def test_more_rows_warning_masks_the_table_name(self):
         table = {
             "name": "password=maskprobe42",

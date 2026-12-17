@@ -838,12 +838,13 @@ def cmd_logs(az: Azure, args: argparse.Namespace) -> Any:
         if not WORKSPACE_RE.fullmatch(workspace):
             lib.die(f"not a workspace name or customer ID: {workspace}", 2)
         args.max_pages, args.next = MAX_PAGES, None
-        found = [
-            w
-            for w in workspaces(az, args)[0]
-            if str(w["name"]).lower() == workspace.lower()
-        ]
-        if len(found) != 1 or not GUID_RE.fullmatch(str(found[0]["customerId"])):
+        shaped, link = workspaces(az, args)
+        found = [w for w in shaped if str(w["name"]).lower() == workspace.lower()]
+        if (
+            link
+            or len(found) != 1
+            or not GUID_RE.fullmatch(str(found[0]["customerId"]))
+        ):
             lib.die(
                 f"No single workspace named {workspace} in the subscription (see the workspaces command)."
             )
