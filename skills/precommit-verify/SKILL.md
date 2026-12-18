@@ -49,9 +49,12 @@ runs the same ones.
   `pixi run -e <env> <tool> --version` shows which one runs.
 - **Give every run a time limit**: `timeout -k 10 600` for a hook runner (the
   first run may install hook environments), `timeout -k 10 120` for one tool.
-  `-k 10` kills a tool that ignores the first signal ten seconds later. Exit
-  124 (stopped) or 137 (killed) is a timeout, not a lint result; see "Read the
-  result".
+  `pixi run -e <env>` installs the environment when it is not there yet, and a
+  large one can take more than 120 s: install it first, under its own limit
+  (`timeout -k 10 600 pixi install --frozen -e <env>`). `-k 10` kills a tool
+  that ignores the first signal ten seconds later. Exit 124 (stopped) or 137
+  (killed) is a timeout, not a lint result; see "Read the result". The limit
+  goes in front of every command in this skill, including the examples below.
 - **Never skip hooks**: no `SKIP=...`, no `git commit --no-verify`, no editing the
   hook config to make a failure go away.
 - If a hook fails and you cannot fix it, **stop and report**. Do not carry on as
