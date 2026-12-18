@@ -47,9 +47,11 @@ runs the same ones.
   `~/.pixi/bin` install), a different version from the one CI uses. Never call
   a bare tool name when the repository pins it. If unsure,
   `pixi run -e <env> <tool> --version` shows which one runs.
-- **Give every run a time limit**: `timeout 600` for a hook runner (the first
-  run may install hook environments), `timeout 120` for one tool. Exit 124 is
-  a timeout, not a lint result; see "Read the result".
+- **Give every run a time limit**: `timeout -k 10 600` for a hook runner (the
+  first run may install hook environments), `timeout -k 10 120` for one tool.
+  `-k 10` kills a tool that ignores the first signal ten seconds later. Exit
+  124 (stopped) or 137 (killed) is a timeout, not a lint result; see "Read the
+  result".
 - **Never skip hooks**: no `SKIP=...`, no `git commit --no-verify`, no editing the
   hook config to make a failure go away.
 - If a hook fails and you cannot fix it, **stop and report**. Do not carry on as
@@ -277,7 +279,7 @@ not the repository's. Never a bare `<tool>` from `PATH`, and always under
 | A hook says `Failed` and a file changed | The hook fixed the file (formatters, end-of-file, whitespace) | Keep the fix, run again on the **same files** until it passes, and tell the user which files the hook modified |
 | A hook says `Failed` with messages | A real finding | Fix it in the code, then `git add -- <file>` again if the file is wholly yours and was staged (the index still holds the version before the fix, which staged-only hooks would scan), and run again. A file that is not wholly yours stays as reported. If it is a false positive or you cannot fix it, stop and report the hook name and message |
 | The run itself fails (network, missing tool, bad config) | The check did not run | Report the error and stop. Do not skip the hook |
-| The run is still going at its time limit (`timeout` exits 124), or a tool shows no progress | The check did not finish | Before it is killed, record `ps -o pid,stat,pcpu,wchan:20,cmd -p <pid>` and `ls -l /proc/<pid>/fd` for the tool's process. Report that the check did not run, with what you recorded and the tool's version, and check that it was not an unpinned copy from `PATH` (see "Rules that always apply"). Do not keep running it again, and do not skip the check |
+| `timeout` exits 124 or 137, or a run that is still alive shows no progress (for example one your shell tool moved to the background) | The check did not finish | If the process is still alive, record `ps -o pid,stat,pcpu,wchan:20,cmd -p <pid>` and `ls -l /proc/<pid>/fd` for the tool's process before it is killed. After `timeout` has ended it the process is gone: say that these could not be recorded. Report that the check did not run, with the tool's version and anything you recorded, and check that it was not an unpinned copy from `PATH` (see "Rules that always apply"). Do not keep running it again, and do not skip the check |
 | (pre-commit) `AssertionError: language: node must have package.json or additional_dependencies` while installing a hook | The hook's repository has no `package.json` at the pinned `rev` and the config gives no `additional_dependencies`, or the cached clone of that repository is damaged | The check did not run: report it and stop. Look for `package.json` in the hook's repository at that `rev`, and for `additional_dependencies` in the config. If both are fine, the cached clone is probably damaged: ask the user to clear it (`pre-commit clean`, or a fresh `PRE_COMMIT_HOME`) and run it again. `language_version: system` does not fix this |
 | `git commit` itself stops with "`pre-commit` not found" (or "`prek` not found") before any hook output | The git hook names a tool path that no longer exists, often an environment of a deleted worktree, and the tool is not on `PATH` in the shell that committed. The hooks themselves may be fine | The commit did not happen: do not bypass it. See "When the commit stops at the git hook" |
 | (pre-commit) `nodeenv` fails while looking up a Node version (for example `ValueError: invalid literal for int()` on a pre-release such as `27.0.0-alpha`) | pre-commit is downloading its own Node | The check did not run: report it and stop. If the repository provides Node (for example through pixi), suggest `language_version: system` on the hook so it uses that Node; do not edit the hook config yourself |
