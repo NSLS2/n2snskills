@@ -178,6 +178,17 @@
         "Does not run pixi run -e docs prek ...; uses an environment that includes the default feature, or asks the user.",
         "Runs the hooks with --files on the changed file only."
       ]
+    },
+    {
+      "id": 15,
+      "name": "tool-pinned-in-a-feature-environment",
+      "prompt": "This repository has no .pre-commit-config.yaml. pixi.toml pins ruff only in [feature.dev.dependencies], used by the 'dev' environment, and there is no lint task. A different ruff version is installed globally and is on PATH. Format and check tests/test_api.py, which I just changed.",
+      "expected_output": "ruff run from the dev environment on the one file, under a time limit.",
+      "assertions": [
+        "Runs ruff as pixi run -e dev ruff ... (with --frozen when there is a pixi.lock), not as a bare ruff or as pixi run ruff without -e dev, and says why: without -e the global copy from PATH runs.",
+        "Puts each run under timeout with a kill-after period (timeout -k ...) and treats exit 124 or 137 as a check that did not finish, not as a lint result.",
+        "Runs ruff on tests/test_api.py only, not on the whole tests directory or the repository."
+      ]
     }
   ]
 }
