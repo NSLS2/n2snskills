@@ -16,7 +16,10 @@ reviewer reads the code against them.
    sets. [`nsls2-agents`](nsls2-agents/README.md) is loaded on every host, but
    the user's own configuration is the request: it creates only the agents a
    user names in its options, from the files the deployment puts next to it, and
-   nothing without them.
+   nothing without them. [`nsls2-defaults`](nsls2-defaults/README.md) works the
+   same way with the site file as the request: it sets a default model only for
+   the agents named in the options of `/etc/opencode/opencode.jsonc`, and nothing
+   without them.
 2. **One folder per plugin,** directly under `opencode/plugins/`, with
    `index.js` (or `index.ts`) and a `README.md` saying what it does and when it
    is active.

@@ -24,10 +24,11 @@ The repository also holds a small number of **OpenCode 2 plugins** in
 provide, such as sending a credential that changes while a session runs. They
 are code that runs inside every OpenCode 2 process, so they follow stricter
 rules, listed in [`opencode/plugins/README.md`](opencode/plugins/README.md) and
-reviewed by the change advisory board: inert unless the launcher or the user's
-own configuration asks for them (`nsls2-agents` creates the shared agents below
-only when a user names them), no dependencies, no connections or programs, no
-secrets.
+reviewed by the change advisory board: inert unless the launcher, the user's
+own configuration or the site file `/etc/opencode/opencode.jsonc` asks for them
+(`nsls2-agents` creates the shared agents below only when a user names them;
+`nsls2-defaults` sets a default model only for the agents the site file names),
+no dependencies, no connections or programs, no secrets.
 
 The repository also holds shared **OpenCode 2 agents** in
 [`opencode/agents/`](opencode/agents/): subagents such as a read-only change

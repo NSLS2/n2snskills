@@ -1,0 +1,5 @@
+{
+  "name": "nsls2-defaults",
+  "private": true,
+  "type": "module"
+}
