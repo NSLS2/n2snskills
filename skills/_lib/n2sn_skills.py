@@ -635,7 +635,9 @@ class Reply(NamedTuple):
 
 
 class Client:
-    """GET requests to one endpoint, with the token in a header, a time limit and a pause between requests."""
+    """GET requests to one endpoint, with the token in a header, a time limit and a pause between requests. A
+    service whose token is not a JWT (an opaque API token, still sent as a Bearer token) passes `token_loader`, which
+    returns the token or stops the command."""
 
     def __init__(
         self,
@@ -648,6 +650,7 @@ class Client:
         forbidden_note: str = "",
         token_messages: dict[str, str] | None = None,
         check_auth: bool = True,
+        token_loader: Callable[[], str] | None = None,
     ):
         self.where = where
         self.clock = clock or Clock()
@@ -658,6 +661,7 @@ class Client:
             token_messages  # the texts of load_token, if they are not the standard ones
         )
         self.check_auth = check_auth  # False: the caller judges a 401 or 403 itself
+        self.token_loader = token_loader
         self.headers = headers or {}  # sent with every request, such as Accept
         self.forbidden_note = forbidden_note  # added to the 403 message, such as ", or this host is not allowed"
         self.deadline_ns: int | None = (
@@ -678,8 +682,12 @@ class Client:
         if self.where.token_file is None:
             return dict(self.headers)
         if self._token is None:
-            self._token = load_token(
-                self.where, self.clock, self.token_label, self.token_messages
+            self._token = (
+                self.token_loader()
+                if self.token_loader
+                else load_token(
+                    self.where, self.clock, self.token_label, self.token_messages
+                )
             )
         # Built for every request, so a header the caller changes between requests (Accept) is sent.
         return {**self.headers, "Authorization": f"Bearer {self._token}"}

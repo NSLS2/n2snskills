@@ -823,6 +823,41 @@ class RunMain(unittest.TestCase):
 
 
 # --- the real transport, against a server on 127.0.0.1 ---------------------------------------------------------
+class TokenLoader(Tree):
+    def test_a_loader_replaces_the_jwt_check_and_the_token_is_still_bearer(self):
+        calls = []
+
+        def loader():
+            calls.append("load")
+            return "opaque-token-value"
+
+        fake = FakeTransport()
+        client = lib.Client(self.endpoint(), self.clock, fake, token_loader=loader)
+        self.token_file.write_text("not a jwt")  # the default loader would refuse this
+        client.get_json("/a")
+        client.get_json("/b")
+        self.assertEqual(calls, ["load"])  # once per client
+        for _url, headers, _timeout in fake.calls:
+            self.assertEqual(headers["Authorization"], "Bearer opaque-token-value")
+
+    def test_a_loader_that_stops_the_command_stops_it_before_any_request(self):
+        def loader():
+            lib.die("no token here")
+
+        fake = FakeTransport()
+        client = lib.Client(self.endpoint(), self.clock, fake, token_loader=loader)
+        exc = self.exit_of(client.get_json, "/a")
+        self.assertEqual(exc.message, "no token here")
+        self.assertEqual(fake.calls, [])
+
+    def test_without_a_loader_a_jwt_is_read_and_sent_as_bearer(self):
+        fake = FakeTransport()
+        lib.Client(self.endpoint(), self.clock, fake).get_json("/a")
+        self.assertEqual(
+            fake.calls[0][1]["Authorization"], f"Bearer {self.token_file.read_text()}"
+        )
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
