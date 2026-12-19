@@ -12,6 +12,13 @@ requests go to the one host in the site file, redirects are not followed and the
 user's own Atlassian API token, sent as a Bearer token, held in memory only and never printed.
 
 Only GET requests can be made, to the paths in GET_PATHS; the client refuses any other method.
+
+Limits, on purpose. These helpers are for one person or agent at a time, on Jira Cloud, against a tracker whose issues
+have tens of comments and changes, not thousands. A command reads a snapshot over several requests: something added,
+changed or deleted in Jira while it runs may be missed or shown twice, and running the command again is the answer.
+Searches and the status history are read page by page; comments are read with at most one extra request (see
+`recent_comments`), and a server that answers with fewer items than were asked for is not second-guessed. The
+untrusted-data fence labels text for the reader; it is not a sandbox.
 """
 
 from __future__ import annotations
@@ -507,27 +514,17 @@ class Jira:
         self, key: str, field: dict[str, Any] | None, count: int
     ) -> tuple[list[dict[str, Any]], int]:
         """The last `count` comments of an issue, oldest first, and how many it has. `field` is the issue's
-        comment field, which holds a first page only: when it is incomplete the rest is read from the comment
-        endpoint, page by page, because the server may answer with fewer comments than were asked for."""
+        comment field, which holds a first page only: when it is incomplete, one more request reads the last
+        `count` from the comment endpoint. More than one answer holds are not fetched (see "Limits" above)."""
         comments = (field or {}).get("comments", [])
         total = (field or {}).get("total", len(comments))
         if count <= 0 or len(comments) >= total:
             return comments[-count:] if count > 0 else [], total
-        found: list[dict[str, Any]] = []
-        start = max(total - count, 0)
-        while start < total:
-            page = self.get(
-                f"/rest/api/3/issue/{need_key(key)}/comment",
-                {"startAt": start, "maxResults": total - start},
-            )
-            batch = page.get("comments", [])
-            if not batch:
-                break
-            found.extend(batch)
-            start += len(batch)
-            total = page.get("total", total)
-        # a comment added between the two reads must not make the tail longer than asked for
-        return found[-count:], total
+        page = self.get(
+            f"/rest/api/3/issue/{need_key(key)}/comment",
+            {"startAt": max(total - count, 0), "maxResults": count},
+        )
+        return page.get("comments", []), page.get("total", total)
 
     def transitions(self, key: str) -> list[dict[str, Any]]:
         data = self.get(f"/rest/api/3/issue/{need_key(key)}/transitions")

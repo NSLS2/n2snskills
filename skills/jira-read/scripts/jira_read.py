@@ -16,6 +16,9 @@ written anywhere.
 Settings (API URL, browse URL, project, done status, start-date field, token location) come from the site file
 `_site/nsls2.env` beside the skills, read as data.
 
+Limits, on purpose (see "Limits" in SKILL.md): one user at a time, a tracker whose issues have tens of comments, and
+a snapshot read over several requests, so a change made in Jira while a command runs may be missed.
+
 Exit codes: 0 done, 1 failed, 2 bad usage, 3 refused by a safety rule (an existing file is not replaced).
 """
 
@@ -50,7 +53,6 @@ def csv_cell(value: str) -> str:
 
 
 FENCED_COMMANDS = {
-    "whoami",
     "issue",
     "search",
     "mine",

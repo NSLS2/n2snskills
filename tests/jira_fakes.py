@@ -103,16 +103,12 @@ class FakeJira:
         self.page_size = 100
         self.changelog_page_size = 100  # the most changelog entries one answer holds
         self.comment_page_limit = 1000  # the most comments the issue itself holds
-        self.comment_endpoint_cap = (
-            1000  # the most comments the comment endpoint answers with
-        )
         self.retry_after = "1"  # what scripted answers say in Retry-After
         self.forbidden = []  # paths that end like this are answered with a 403
         self.me = ALICE  # the account /myself answers with
         self.raw_answer = (
             None  # bytes to answer every request with, as a 200, instead of JSON
         )
-        self.arriving = []  # comments that appear on an issue when its comment endpoint is first read
         self.people = {"acc-alice": ALICE, "acc-bob": BOB}
         self.fixed_routes = {
             ("GET", "/rest/api/3/myself"): lambda q, b: self.me,
@@ -262,10 +258,8 @@ class FakeJira:
         }
 
     def get_comments(self, issue, query, body):
-        issue["comments"].extend(self.arriving)
-        self.arriving = []
         start = int(query.get("startAt", 0))
-        size = min(int(query.get("maxResults", 100)), self.comment_endpoint_cap)
+        size = int(query.get("maxResults", 100))
         comments = issue["comments"]
         return {
             "startAt": start,

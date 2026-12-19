@@ -440,29 +440,6 @@ class Reads(Base):
         endpoint = [r for r in self.fake.requests if r["path"].endswith("/comment")]
         self.assertEqual([r["query"]["startAt"] for r in endpoint], ["2"])
 
-    def test_a_comment_added_between_the_reads_does_not_lengthen_the_tail(self):
-        self.fake.issues["TEST-3"]["comments"] = [
-            {
-                "created": f"2026-12-0{n}T10:00:00.000+0000",
-                "author": BOB,
-                "body": doc(f"comment {n}"),
-            }
-            for n in range(1, 6)
-        ]
-        self.fake.comment_page_limit = 2
-        self.fake.arriving = [
-            {
-                "created": "2026-12-06T10:00:00.000+0000",
-                "author": BOB,
-                "body": doc("comment 6"),
-            }
-        ]
-        _, out, _ = self.go("issue", "TEST-3", "--comments", "3")
-        self.assertIn("COMMENTS (6; last 3 shown):", out)
-        for n in (4, 5, 6):
-            self.assertIn(f"comment {n}", out)
-        self.assertNotIn("comment 3", out)
-
     def test_every_command_that_prints_jira_text_prints_it_inside_the_fence(self):
         self.fake.issues["TEST-3"]["watchers"] = ["acc-bob"]
         for argv in (
@@ -474,7 +451,6 @@ class Reads(Base):
             ("transitions", "TEST-3"),
             ("user", "bob@example.org"),
             ("watch", "TEST-3"),
-            ("whoami",),
         ):
             with self.subTest(argv=argv):
                 code, out, _ = self.go(*argv)
@@ -489,6 +465,7 @@ class Reads(Base):
         for argv in (
             ("issue", "TEST-3", "--json"),
             ("search", "parent = TEST-2", "--json"),
+            ("whoami",),
             ("export", "parent = TEST-2", "--csv", str(target)),
         ):
             with self.subTest(argv=argv):
@@ -572,26 +549,6 @@ class Reads(Base):
                 self.assertFalse(
                     any(line.startswith("SYSTEM") for line in out.splitlines()), out
                 )
-
-    def test_issue_pages_through_the_comment_endpoint_when_it_answers_with_fewer(self):
-        self.fake.issues["TEST-3"]["comments"] = [
-            {
-                "created": f"2026-12-0{n}T10:00:00.000+0000",
-                "author": BOB,
-                "body": doc(f"comment {n}"),
-            }
-            for n in range(1, 8)
-        ]
-        self.fake.comment_page_limit = 2
-        self.fake.comment_endpoint_cap = 3
-        _, out, _ = self.go("issue", "TEST-3", "--comments", "5")
-        self.assertIn("COMMENTS (7; last 5 shown):", out)
-        for n in range(3, 8):
-            self.assertIn(f"comment {n}", out)
-        self.assertNotIn("comment 2", out)
-        self.assertLess(out.index("comment 3"), out.index("comment 7"))
-        pages = [r for r in self.fake.requests if r["path"].endswith("/comment")]
-        self.assertEqual([r["query"]["startAt"] for r in pages], ["2", "5"])
 
     def test_json_output_is_wrapped_with_an_untrusted_data_notice(self):
         for argv in (
