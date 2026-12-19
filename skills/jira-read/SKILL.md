@@ -83,7 +83,8 @@ Exit codes: 0 done, 1 failed, 2 bad usage.
   that issue as the blocker; `tree` and `issue` print the unfinished blockers.
 - **Completion dates:** the resolution date is empty in this Jira. `history KEY`
   and `export --completed-on` read the date of the change to Completed from the
-  status history instead.
+  status history instead. The history is read page by page from the changelog
+  and ordered by the full time stamp, not by the minute shown.
 - **Original estimate and watchers** are fields of the issue, not text in the
   description. `issue` shows the estimate (`-` means none) and the number of
   watchers; `watch KEY` lists them. Jira adds the creator and assignee as
@@ -94,6 +95,17 @@ Exit codes: 0 done, 1 failed, 2 bad usage.
 - **Search results:** paged for you up to `--max` (default 100); "more exist,
   raise --max" means the answer was cut. JQL needs a restriction (a project, a
   parent, an assignee); a bare `ORDER BY` is refused by Jira.
+- **Comments:** an issue holds only a first page of its comments, so `issue`
+  reads the newest ones from the comment endpoint when the issue is incomplete,
+  and the count in `COMMENTS (n; ...)` is Jira's own.
+- **Names** are shown as Jira has them (`Surname, Given`), so two people with
+  one surname can be told apart.
+- **CSV export:** Jira text is written by others, and a spreadsheet runs a cell
+  that starts with `=`, `+`, `-` or `@` as a formula. `export` puts an
+  apostrophe in front of such a cell (also after white space, and for a cell
+  that starts with a tab or carriage return) so it stays text; tell the user if
+  a summary in the file begins with an apostrophe for that reason. The file is
+  created exclusively: an existing file is not replaced unless `--force`.
 - **A 404 can mean "not visible"** to this account, not only "does not exist".
 
 ## Recipes

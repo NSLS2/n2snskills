@@ -33,6 +33,20 @@ import n2sn_jira as jira
 import n2sn_skills as lib
 
 EXPORT_COLUMNS = ["key", "type", "status", "assignee", "due", "parent", "summary"]
+FORMULA_START = ("=", "+", "-", "@")
+INVISIBLE = " \t\r\n\x0b\x0c\x00\x01\x02\x03\x04\x05\x06\x07\x08\x0e\x0f\xa0"
+
+
+def csv_cell(value: str) -> str:
+    """A spreadsheet runs a cell that starts with = + - or @ as a formula, and Jira's text is written by others, so
+    such a cell, and one that starts with a tab or a carriage return, gets a leading apostrophe and stays text.
+    White space and control characters in front are looked through."""
+    text = str(value)
+    if text.lstrip(INVISIBLE).startswith(FORMULA_START) or text.startswith(
+        ("\t", "\r")
+    ):
+        return "'" + text
+    return text
 
 
 def link_lines(fields: dict[str, Any]) -> Iterator[str]:
@@ -87,7 +101,7 @@ class ReadCommands(jira.Commands):
     def detail_line(self, f: dict[str, Any]) -> str:
         return (
             f"  type {jira.dig(f, 'issuetype', 'name')} | parent {jira.dig(f, 'parent', 'key', default='-')} | "
-            f"reporter {jira.short_name(f.get('reporter'))} | start {f.get(self.s.start_field) or '-'} | "
+            f"reporter {jira.display_name(f.get('reporter'))} | start {f.get(self.s.start_field) or '-'} | "
             f"estimate {jira.estimate_of(f)} | watchers {jira.watch_count(f)} | "
             f"labels {', '.join(f.get('labels') or []) or '-'}"
         )
@@ -98,14 +112,13 @@ class ReadCommands(jira.Commands):
             self.say("DESCRIPTION:\n" + shorten(text, a, "\n[cut; --full shows all]"))
 
     def show_comments(self, f: dict[str, Any], a: argparse.Namespace) -> None:
-        comments = jira.dig(f, "comment", "comments", default=[])
-        shown = comments[-a.comments :] if a.comments else []
-        if comments:
-            self.say(f"COMMENTS ({len(comments)}; last {len(shown)} shown):")
+        shown, total = self.jira.recent_comments(a.key, f.get("comment"), a.comments)
+        if total:
+            self.say(f"COMMENTS ({total}; last {len(shown)} shown):")
         for c in shown:
             body = shorten(jira.adf_to_text(c.get("body")), a, " [cut]")
             self.say(
-                f"--- {c['created'][:16]} {jira.short_name(c.get('author'))}\n{body}"
+                f"--- {c['created'][:16]} {jira.display_name(c.get('author'))}\n{body}"
             )
 
     def cmd_search(self, a: argparse.Namespace) -> None:
@@ -146,8 +159,7 @@ class ReadCommands(jira.Commands):
 
     def cmd_tree(self, a: argparse.Namespace) -> None:
         root = self.jira.get_issue(a.key)
-        today = self.clock.today()
-        self.say(jira.issue_line(root, today, self.s.done))
+        self.say(self.tree_line(root, 0))
         counts: dict[str, int] = {}
         root_type = jira.dig(root["fields"], "issuetype", "name")
         limit = a.depth or (2 if root_type == "Initiative" else 1)
@@ -162,9 +174,7 @@ class ReadCommands(jira.Commands):
 
         def show(issue: dict[str, Any], depth: int) -> None:
             fields = issue["fields"]
-            line = jira.issue_line(issue, today, self.s.done, "  " * depth)
-            wait = jira.blockers(fields, self.s.done)
-            self.say(line + (f"  <- blocked by {', '.join(wait)}" if wait else ""))
+            self.say(self.tree_line(issue, depth))
             name = jira.dig(fields, "status", "name", default="?")
             counts[name] = counts.get(name, 0) + 1
             kind = jira.dig(fields, "issuetype", "name")
@@ -175,6 +185,12 @@ class ReadCommands(jira.Commands):
         for child in children(a.key):
             show(child, 1)
         self.say("counts: " + ", ".join(f"{n} {s}" for s, n in sorted(counts.items())))
+
+    def tree_line(self, issue: dict[str, Any], depth: int) -> str:
+        """The line of an issue in the tree, with its unfinished blockers."""
+        line = jira.issue_line(issue, self.clock.today(), self.s.done, "  " * depth)
+        wait = jira.blockers(issue["fields"], self.s.done)
+        return line + (f"  <- blocked by {', '.join(wait)}" if wait else "")
 
     def cmd_history(self, a: argparse.Namespace) -> None:
         rows = self.jira.status_history(a.key)
@@ -208,14 +224,21 @@ class ReadCommands(jira.Commands):
             raise jira.Fail(f"{path} exists; use --force to replace it.", 3)
         issues, more = self.jira.search(a.jql, jira.LIST_FIELDS, a.max)
         columns = EXPORT_COLUMNS + (["completed_on"] if a.completed_on else [])
-        with path.open("w", newline="", encoding="utf-8-sig") as handle:
+        # "x" fails if another process made the file while the issues were being read; --force asks for "w".
+        try:
+            handle = path.open(
+                "w" if a.force else "x", newline="", encoding="utf-8-sig"
+            )
+        except FileExistsError:
+            raise jira.Fail(f"{path} exists; use --force to replace it.", 3) from None
+        with handle:
             writer = csv.writer(handle)
             writer.writerow(columns)
             for issue in issues:
                 row = self.export_row(issue)
                 if a.completed_on:
                     row.append(self.jira.completed_on(issue["key"]))
-                writer.writerow(row)
+                writer.writerow([csv_cell(cell) for cell in row])
         self.say(
             f"wrote {len(issues)} row(s) to {path}"
             + ("; more exist, raise --max" if more else "")
@@ -228,7 +251,7 @@ class ReadCommands(jira.Commands):
             issue["key"],
             jira.dig(f, "issuetype", "name", default=""),
             jira.dig(f, "status", "name", default=""),
-            jira.short_name(f.get("assignee")) if f.get("assignee") else "",
+            jira.display_name(f.get("assignee")) if f.get("assignee") else "",
             f.get("duedate") or "",
             jira.dig(f, "parent", "key", default=""),
             f.get("summary", ""),

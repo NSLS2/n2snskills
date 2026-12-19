@@ -46,7 +46,7 @@ WORKFLOW = {
     "Completed": [("Re-open", "In Progress")],
 }
 ISSUE_PATH = re.compile(
-    r"/rest/api/3/issue/([A-Z]+-[0-9]+)(/comment|/transitions|/watchers)?"
+    r"/rest/api/3/issue/([A-Z]+-[0-9]+)(/comment|/transitions|/watchers|/changelog)?"
 )
 ISSUE_DEFAULTS = {
     "status": "Open",
@@ -101,6 +101,8 @@ class FakeJira:
         self.drop = 0  # the next calls raise a connection error
         self.script_method = None  # answer scripted replies only to this method
         self.page_size = 100
+        self.changelog_page_size = 100  # the most changelog entries one answer holds
+        self.comment_page_limit = 1000  # the most comments the issue itself holds
         self.people = {"acc-alice": ALICE, "acc-bob": BOB}
         self.fixed_routes = {
             ("GET", "/rest/api/3/myself"): lambda q, b: ALICE,
@@ -111,6 +113,8 @@ class FakeJira:
             ("GET", ""): self.get_issue,
             ("GET", "/watchers"): self.get_watchers,
             ("GET", "/transitions"): self.get_transitions,
+            ("GET", "/changelog"): self.get_changelog,
+            ("GET", "/comment"): self.get_comments,
         }
 
     def add(self, key, summary, kind="Task", **fields):
@@ -143,7 +147,7 @@ class FakeJira:
             if parent
             else None,
             "comment": {
-                "comments": issue["comments"],
+                "comments": issue["comments"][: self.comment_page_limit],
                 "total": len(issue["comments"]),
             },
             "customfield_10000": issue["start"],
@@ -227,13 +231,31 @@ class FakeJira:
         return [p for p in self.people.values() if needle in p["emailAddress"].lower()]
 
     def get_issue(self, issue, query, body):
-        out = {
-            "key": issue["key"],
-            "fields": self.shape(issue, query.get("fields", "").split(",")),
+        wanted = query.get("fields", "").split(",")
+        return {"key": issue["key"], "fields": self.shape(issue, wanted)}
+
+    def get_changelog(self, issue, query, body):
+        start = int(query.get("startAt", 0))
+        size = min(int(query.get("maxResults", 100)), self.changelog_page_size)
+        entries = issue["changelog"]
+        return {
+            "startAt": start,
+            "maxResults": size,
+            "total": len(entries),
+            "isLast": start + size >= len(entries),
+            "values": entries[start : start + size],
         }
-        if query.get("expand") == "changelog":
-            out["changelog"] = {"histories": issue["changelog"]}
-        return out
+
+    def get_comments(self, issue, query, body):
+        start = int(query.get("startAt", 0))
+        size = int(query.get("maxResults", 100))
+        comments = issue["comments"]
+        return {
+            "startAt": start,
+            "maxResults": size,
+            "total": len(comments),
+            "comments": comments[start : start + size],
+        }
 
     def get_watchers(self, issue, query, body):
         return {

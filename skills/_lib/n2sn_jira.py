@@ -49,6 +49,8 @@ GET_PATHS = [
     re.compile(rf"/rest/api/3/issue/{KEY}"),
     re.compile(rf"/rest/api/3/issue/{KEY}/transitions"),
     re.compile(rf"/rest/api/3/issue/{KEY}/watchers"),
+    re.compile(rf"/rest/api/3/issue/{KEY}/changelog"),
+    re.compile(rf"/rest/api/3/issue/{KEY}/comment"),
     re.compile(r"/rest/api/3/search/jql"),
     re.compile(r"/rest/api/3/user/assignable/search"),
 ]
@@ -230,10 +232,16 @@ def dig(data: Any, *keys: str, default: Any = None) -> Any:
     return default if data is None else data
 
 
-def short_name(person: Any) -> str:
+def display_name(person: Any) -> str:
+    """The name Jira shows for a person, in full ("Surname, Given"), so that two people with one surname differ."""
     if not person:
         return "-"
-    return str(person.get("displayName") or "?").split(",")[0].strip()
+    return str(person.get("displayName") or "?").strip()
+
+
+def moment(text: str) -> dt.datetime:
+    """A Jira time stamp such as 2026-12-05T10:00:00.000+0000, as a time that can be compared."""
+    return dt.datetime.fromisoformat(text)
 
 
 def is_done(fields: dict[str, Any], done_status: str) -> bool:
@@ -260,7 +268,7 @@ def issue_line(
     parts = [
         f"{indent}{issue['key']:<12}",
         f"{dig(f, 'status', 'name', default='?'):<12}",
-        f"{short_name(f.get('assignee')):<12}",
+        f"{display_name(f.get('assignee')):<24}",
         f"due {f.get('duedate') or '-':<10}",
     ]
     return (
@@ -385,13 +393,8 @@ class Jira:
             self._me = self.get("/rest/api/3/myself")
         return self._me
 
-    def get_issue(
-        self, key: str, fields: str = LIST_FIELDS, expand: str = ""
-    ) -> dict[str, Any]:
-        params = {"fields": fields}
-        if expand:
-            params["expand"] = expand
-        return self.get(f"/rest/api/3/issue/{need_key(key)}", params)
+    def get_issue(self, key: str, fields: str = LIST_FIELDS) -> dict[str, Any]:
+        return self.get(f"/rest/api/3/issue/{need_key(key)}", {"fields": fields})
 
     def search(
         self, jql: str, fields: str = LIST_FIELDS, limit: int = 100
@@ -413,26 +416,58 @@ class Jira:
             if not token or len(found) >= limit:
                 return found[:limit], bool(token)
 
+    def changelog(self, key: str) -> list[dict[str, Any]]:
+        """Every changelog entry of an issue, read page by page: the issue itself answers with a first page only."""
+        entries: list[dict[str, Any]] = []
+        while True:
+            page = self.get(
+                f"/rest/api/3/issue/{need_key(key)}/changelog",
+                {"startAt": len(entries), "maxResults": 100},
+            )
+            values = page.get("values", [])
+            entries.extend(values)
+            if not values or page.get("isLast", len(entries) >= page.get("total", 0)):
+                return entries
+
     def status_history(self, key: str) -> list[tuple[str, str, str, str]]:
-        """(when, who, from, to) for every status change, oldest first."""
-        data = self.get_issue(key, "summary", expand="changelog")
-        rows = []
-        for entry in dig(data, "changelog", "histories", default=[]):
-            for item in entry.get("items", []):
-                if item.get("field") == "status":
-                    rows.append(
-                        (
-                            entry["created"][:16],
-                            short_name(entry.get("author")),
-                            item.get("fromString") or "",
-                            item.get("toString") or "",
-                        )
-                    )
-        return sorted(rows)
+        """(when, who, from, to) for every status change, oldest first. `when` is shown to the minute, but the
+        order is that of the full time stamps."""
+        changes = [
+            (entry["created"], entry.get("author"), item)
+            for entry in self.changelog(key)
+            for item in entry.get("items", [])
+            if item.get("field") == "status"
+        ]
+        changes.sort(key=lambda change: moment(change[0]))
+        return [
+            (
+                created[:16],
+                display_name(author),
+                item.get("fromString") or "",
+                item.get("toString") or "",
+            )
+            for created, author, item in changes
+        ]
 
     def completed_on(self, key: str) -> str:
         done = [row for row in self.status_history(key) if row[3] == self.settings.done]
         return done[-1][0] if done else ""
+
+    def recent_comments(
+        self, key: str, field: dict[str, Any] | None, count: int
+    ) -> tuple[list[dict[str, Any]], int]:
+        """The last `count` comments of an issue, oldest first, and how many it has. `field` is the issue's
+        comment field, which holds a first page only: when it is incomplete the rest is read from the comment
+        endpoint."""
+        comments = (field or {}).get("comments", [])
+        total = (field or {}).get("total", len(comments))
+        if count <= 0 or len(comments) >= total:
+            return comments[-count:] if count > 0 else [], total
+        page = self.get(
+            f"/rest/api/3/issue/{need_key(key)}/comment",
+            {"startAt": max(total - count, 0), "maxResults": count},
+        )
+        return page.get("comments", []), page.get("total", total)
 
     def transitions(self, key: str) -> list[dict[str, Any]]:
         data = self.get(f"/rest/api/3/issue/{need_key(key)}/transitions")

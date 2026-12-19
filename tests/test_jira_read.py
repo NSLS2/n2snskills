@@ -3,12 +3,14 @@
 python3 -m unittest tests.test_jira_read   (Python 3.11 or newer)
 """
 
+import csv
 import datetime as dt
 import importlib.util
 import subprocess
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 if not hasattr(dt, "UTC"):  # added in Python 3.11
     raise unittest.SkipTest("the Jira skills need Python 3.11 or newer")
@@ -259,6 +261,40 @@ class Reads(Base):
         _, out, _ = self.go("history", "TEST-3")
         self.assertIn("(not completed)", out)
 
+    def test_history_orders_changes_of_one_minute_by_their_full_time_stamps(self):
+        later = fakes.status_change(
+            "2026-12-04T10:00:50.000+0000", "In Progress", "Completed"
+        )
+        later["author"] = ALICE
+        earlier = fakes.status_change(
+            "2026-12-04T10:00:10.000+0000", "Open", "In Progress"
+        )
+        self.fake.issues["TEST-6"]["changelog"] = [later, earlier]
+        _, out, _ = self.go("history", "TEST-6")
+        self.assertLess(
+            out.index("Open -> In Progress"), out.index("In Progress -> Completed")
+        )
+        self.assertIn("completed_on: 2026-12-04T10:00", out)
+
+    def test_history_reads_every_page_of_the_changelog(self):
+        steps = [("Open", "In Progress"), ("In Progress", "Open")] * 3
+        entries = [
+            fakes.status_change(f"2026-12-0{n}T10:00:00.000+0000", *step)
+            for n, step in enumerate(steps, start=1)
+        ]
+        entries.append(
+            fakes.status_change(
+                "2026-12-09T10:00:00.000+0000", "In Progress", "Completed"
+            )
+        )
+        self.fake.issues["TEST-6"]["changelog"] = entries
+        self.fake.changelog_page_size = 3
+        _, out, _ = self.go("history", "TEST-6")
+        self.assertEqual(out.count(" -> "), 7)
+        self.assertIn("completed_on: 2026-12-09T10:00", out)
+        pages = [r for r in self.fake.requests if r["path"].endswith("/changelog")]
+        self.assertEqual([r["query"]["startAt"] for r in pages], ["0", "3", "6"])
+
     def test_transitions_and_user(self):
         _, out, _ = self.go("transitions", "TEST-3")
         self.assertIn("Begin work -> In Progress", out)
@@ -271,23 +307,75 @@ class Reads(Base):
             "export", "parent = TEST-2", "--csv", str(target), "--completed-on"
         )
         self.assertEqual(code, 0)
-        text = target.read_text(encoding="utf-8-sig").splitlines()
+        with target.open(encoding="utf-8-sig", newline="") as handle:
+            rows = list(csv.reader(handle))
         self.assertEqual(
-            text[0], "key,type,status,assignee,due,parent,summary,completed_on"
+            rows[0],
+            [
+                "key",
+                "type",
+                "status",
+                "assignee",
+                "due",
+                "parent",
+                "summary",
+                "completed_on",
+            ],
         )
-        self.assertTrue(
-            any(
-                line.startswith(
-                    "TEST-5,Task,Completed,Example,2026-12-01,TEST-2,Finished task,2026-12-05T10:00"
-                )
-                for line in text
-            )
+        self.assertIn(
+            [
+                "TEST-5",
+                "Task",
+                "Completed",
+                "Example, Bob",
+                "2026-12-01",
+                "TEST-2",
+                "Finished task",
+                "2026-12-05T10:00",
+            ],
+            rows,
         )
         code, _, _err = self.go("export", "parent = TEST-2", "--csv", str(target))
         self.assertEqual(code, 3)
         self.assertEqual(
             self.go("export", "parent = TEST-2", "--csv", str(target), "--force")[0], 0
         )
+
+    def test_a_file_made_while_the_issues_are_read_is_not_overwritten(self):
+        target = self.dir / "out.csv"
+        target.write_text("someone else's file")
+        with mock.patch.object(read.Path, "exists", return_value=False):
+            code, _, err = self.go("export", "parent = TEST-2", "--csv", str(target))
+        self.assertEqual(code, 3)
+        self.assertIn("exists", err)
+        self.assertEqual(target.read_text(), "someone else's file")
+
+    def test_cells_that_a_spreadsheet_would_run_as_formulas_stay_text(self):
+        hostile = {
+            "TEST-10": '=HYPERLINK("https://example.org/x","click")',
+            "TEST-11": "+1+1",
+            "TEST-12": "-2+3",
+            "TEST-13": "@SUM(A1)",
+            "TEST-14": "  =1+1",
+            "TEST-15": "\t=1+1",
+            "TEST-16": "\r\n=1+1",
+            "TEST-17": "A plain summary",
+        }
+        for key, summary in hostile.items():
+            self.fake.add(key, summary, parent="TEST-2")
+        target = self.dir / "out.csv"
+        self.assertEqual(
+            self.go("export", "parent = TEST-2", "--csv", str(target))[0], 0
+        )
+        with target.open(encoding="utf-8-sig", newline="") as handle:
+            cells = {row[0]: row[6] for row in csv.reader(handle)}
+        for key, summary in hostile.items():
+            wanted = summary if key == "TEST-17" else "'" + summary
+            self.assertEqual(cells[key], wanted, key)
+
+    def test_csv_cell_leaves_ordinary_text_alone(self):
+        for text in ("", "Update the runbook", "2026-12-01", "a=b", "x-y", "100%"):
+            self.assertEqual(read.csv_cell(text), text)
 
     def test_unknown_issue_is_a_clear_failure(self):
         code, _, err = self.go("issue", "TEST-999")
@@ -297,6 +385,50 @@ class Reads(Base):
     def test_bad_key_is_usage_error(self):
         code, _, _err = self.go("issue", "not-a-key")
         self.assertEqual(code, 2)
+
+    def test_people_are_shown_by_their_full_names(self):
+        _, out, _ = self.go("search", "parent = TEST-2")
+        self.assertIn("Example, Alice", out)
+        self.assertIn("Example, Bob", out)
+
+    def test_tree_shows_the_blockers_of_the_issue_it_starts_from(self):
+        self.fake.links.append(("Blocks", "TEST-4", "TEST-2"))
+        _, out, _ = self.go("tree", "TEST-2")
+        first = out.splitlines()[0]
+        self.assertTrue(first.startswith("TEST-2"))
+        self.assertIn("<- blocked by TEST-4 (In Progress)", first)
+
+    def test_issue_reads_the_newest_comments_when_the_issue_holds_only_a_first_page(
+        self,
+    ):
+        self.fake.issues["TEST-3"]["comments"] = [
+            {
+                "created": f"2026-12-0{n}T10:00:00.000+0000",
+                "author": BOB,
+                "body": doc(f"comment {n}"),
+            }
+            for n in range(1, 6)
+        ]
+        self.fake.comment_page_limit = 2
+        _, out, _ = self.go("issue", "TEST-3", "--comments", "3")
+        self.assertIn("COMMENTS (5; last 3 shown):", out)
+        self.assertLess(out.index("comment 3"), out.index("comment 5"))
+        self.assertNotIn("comment 2", out)
+        endpoint = [r for r in self.fake.requests if r["path"].endswith("/comment")]
+        self.assertEqual([r["query"]["startAt"] for r in endpoint], ["2"])
+
+    def test_issue_makes_no_extra_request_when_the_issue_holds_all_comments(self):
+        self.fake.issues["TEST-3"]["comments"] = [
+            {
+                "created": "2026-12-01T10:00:00.000+0000",
+                "author": BOB,
+                "body": doc("only"),
+            }
+        ]
+        self.go("issue", "TEST-3")
+        self.assertEqual(
+            [r for r in self.fake.requests if r["path"].endswith("/comment")], []
+        )
 
     def test_issue_shows_the_estimate(self):
         self.fake.issues["TEST-3"]["estimate"] = "2d"
