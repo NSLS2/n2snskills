@@ -103,6 +103,11 @@ class FakeJira:
         self.page_size = 100
         self.changelog_page_size = 100  # the most changelog entries one answer holds
         self.comment_page_limit = 1000  # the most comments the issue itself holds
+        self.comment_endpoint_cap = (
+            1000  # the most comments the comment endpoint answers with
+        )
+        self.retry_after = "1"  # what scripted answers say in Retry-After
+        self.forbidden = []  # paths that end like this are answered with a 403
         self.people = {"acc-alice": ALICE, "acc-bob": BOB}
         self.fixed_routes = {
             ("GET", "/rest/api/3/myself"): lambda q, b: ALICE,
@@ -204,7 +209,10 @@ class FakeJira:
             raise ConnectionError("connection reset")
         if self.script and self.script_method in (None, method):
             status, payload = self.script.pop(0)
-            return status, json.dumps(payload).encode(), {"retry-after": "1"}
+            headers = {"retry-after": self.retry_after}
+            return status, json.dumps(payload).encode(), headers
+        if any(parts.path.endswith(end) for end in self.forbidden):
+            return 403, b'{"errorMessages": ["not allowed"]}', {}
         assert parts.path.startswith(CLOUD), parts.path
         reply = self.route(method, parts.path[len(CLOUD) :], query, body)
         status, payload = reply if isinstance(reply, tuple) else (200, reply)
@@ -248,7 +256,7 @@ class FakeJira:
 
     def get_comments(self, issue, query, body):
         start = int(query.get("startAt", 0))
-        size = int(query.get("maxResults", 100))
+        size = min(int(query.get("maxResults", 100)), self.comment_endpoint_cap)
         comments = issue["comments"]
         return {
             "startAt": start,

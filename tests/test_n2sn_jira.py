@@ -50,15 +50,23 @@ class RetryDelay(unittest.TestCase):
         self.assertIsNone(jira.retry_delay("POST", 0))
         self.assertIsNone(jira.retry_delay("PUT", 0, self.reply(500)))
 
-    def test_any_request_is_repeated_after_a_429_and_the_wait_is_capped(self):
+    def test_any_request_is_repeated_after_a_429_after_the_wait_jira_asks_for(self):
         for method in ("GET", "POST"):
             self.assertEqual(jira.retry_delay(method, 0, self.reply(429)), 2.0)
-        self.assertEqual(
-            jira.retry_delay("GET", 0, self.reply(429, **{"retry-after": "7"})), 7.0
-        )
-        self.assertEqual(
-            jira.retry_delay("GET", 0, self.reply(429, **{"retry-after": "900"})), 20.0
-        )
+        for asked, wait in (("7", 7.0), ("0", 0.0), ("30", 30.0), ("1.5", 1.5)):
+            reply = self.reply(429, **{"retry-after": asked})
+            self.assertEqual(jira.retry_delay("GET", 0, reply), wait, asked)
+
+    def test_a_wait_longer_than_the_budget_stops_the_command_instead(self):
+        for asked in ("31", "900"):
+            reply = self.reply(429, **{"retry-after": asked})
+            self.assertIsNone(jira.retry_delay("GET", 0, reply), asked)
+            self.assertIsNone(jira.retry_delay("POST", 1, reply), asked)
+
+    def test_a_retry_after_that_is_not_a_number_of_seconds_counts_as_not_said(self):
+        reply = self.reply(429, **{"retry-after": "Wed, 21 Oct 2026 07:28:00 GMT"})
+        self.assertIsNone(jira.retry_after(reply))
+        self.assertEqual(jira.retry_delay("GET", 0, reply), 2.0)
 
     def test_the_last_attempt_never_waits(self):
         last = jira.MAX_TRIES - 1

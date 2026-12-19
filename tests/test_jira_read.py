@@ -6,6 +6,7 @@ python3 -m unittest tests.test_jira_read   (Python 3.11 or newer)
 import csv
 import datetime as dt
 import importlib.util
+import json
 import subprocess
 import sys
 import unittest
@@ -172,6 +173,14 @@ class Guards(Base):
         self.assertEqual(code, 0)
         self.assertEqual(len(self.fake.requests), 3)
         self.assertIn(1.0, self.clock.slept)
+
+    def test_a_429_that_asks_for_a_long_wait_stops_without_retrying(self):
+        self.fake.script, self.fake.retry_after = [(429, {})], "900"
+        code, _, err = self.go("whoami")
+        self.assertEqual(code, 1)
+        self.assertIn("asks for 900 seconds", err)
+        self.assertEqual(len(self.fake.requests), 1)
+        self.assertEqual(self.clock.slept, [])
 
     def test_redirect_is_refused(self):
         self.fake.script = [(302, {})]
@@ -341,6 +350,20 @@ class Reads(Base):
             self.go("export", "parent = TEST-2", "--csv", str(target), "--force")[0], 0
         )
 
+    def test_a_jira_failure_while_reading_dates_leaves_no_file_and_keeps_the_old_one(
+        self,
+    ):
+        self.fake.forbidden = ["/changelog"]
+        target = self.dir / "out.csv"
+        args = ("export", "parent = TEST-2", "--csv", str(target), "--completed-on")
+        code, _, err = self.go(*args)
+        self.assertEqual(code, 1)
+        self.assertIn("403", err)
+        self.assertFalse(target.exists())
+        target.write_text("the report from last time")
+        self.assertEqual(self.go(*args, "--force")[0], 1)
+        self.assertEqual(target.read_text(), "the report from last time")
+
     def test_a_file_made_while_the_issues_are_read_is_not_overwritten(self):
         target = self.dir / "out.csv"
         target.write_text("someone else's file")
@@ -416,6 +439,38 @@ class Reads(Base):
         self.assertNotIn("comment 2", out)
         endpoint = [r for r in self.fake.requests if r["path"].endswith("/comment")]
         self.assertEqual([r["query"]["startAt"] for r in endpoint], ["2"])
+
+    def test_issue_pages_through_the_comment_endpoint_when_it_answers_with_fewer(self):
+        self.fake.issues["TEST-3"]["comments"] = [
+            {
+                "created": f"2026-12-0{n}T10:00:00.000+0000",
+                "author": BOB,
+                "body": doc(f"comment {n}"),
+            }
+            for n in range(1, 8)
+        ]
+        self.fake.comment_page_limit = 2
+        self.fake.comment_endpoint_cap = 3
+        _, out, _ = self.go("issue", "TEST-3", "--comments", "5")
+        self.assertIn("COMMENTS (7; last 5 shown):", out)
+        for n in range(3, 8):
+            self.assertIn(f"comment {n}", out)
+        self.assertNotIn("comment 2", out)
+        self.assertLess(out.index("comment 3"), out.index("comment 7"))
+        pages = [r for r in self.fake.requests if r["path"].endswith("/comment")]
+        self.assertEqual([r["query"]["startAt"] for r in pages], ["2", "5"])
+
+    def test_json_output_is_wrapped_with_an_untrusted_data_notice(self):
+        for argv in (
+            ("issue", "TEST-3", "--json"),
+            ("search", "parent = TEST-2", "--json"),
+        ):
+            _, out, _ = self.go(*argv)
+            envelope = json.loads(out)
+            self.assertEqual(set(envelope), {"untrusted_external_data", "data"})
+            self.assertIn("UNTRUSTED", envelope["untrusted_external_data"])
+        _, out, _ = self.go("issue", "TEST-3", "--json")
+        self.assertEqual(json.loads(out)["data"]["key"], "TEST-3")
 
     def test_issue_makes_no_extra_request_when_the_issue_holds_all_comments(self):
         self.fake.issues["TEST-3"]["comments"] = [

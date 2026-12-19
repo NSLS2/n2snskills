@@ -69,6 +69,11 @@ def shorten(text: str, args: argparse.Namespace, note: str) -> str:
 
 
 class ReadCommands(jira.Commands):
+    def say_json(self, data: Any) -> None:
+        """The raw Jira answer, in an envelope that says it holds text written by others."""
+        envelope = {"untrusted_external_data": jira.UNTRUSTED_NOTICE, "data": data}
+        self.say(json.dumps(envelope, indent=1))
+
     def cmd_whoami(self, a: argparse.Namespace) -> None:
         me = self.jira.me()
         self.say(
@@ -83,7 +88,7 @@ class ReadCommands(jira.Commands):
         fields = f"{jira.DETAIL_FIELDS},description,comment,labels,reporter,created,updated,{self.s.start_field}"
         data = self.jira.get_issue(a.key, fields)
         if a.json:
-            self.say(json.dumps(data, indent=1))
+            self.say_json(data)
             return
         f = data["fields"]
         self.say(jira.issue_line(data, self.clock.today(), self.s.done))
@@ -124,7 +129,7 @@ class ReadCommands(jira.Commands):
     def cmd_search(self, a: argparse.Namespace) -> None:
         issues, more = self.jira.search(a.jql, jira.LIST_FIELDS, a.max)
         if a.json:
-            self.say(json.dumps(issues, indent=1))
+            self.say_json(issues)
             return
         today = self.clock.today()
         for issue in issues:
@@ -217,32 +222,43 @@ class ReadCommands(jira.Commands):
             self.say("no match")
 
     def cmd_export(self, a: argparse.Namespace) -> None:
-        import csv
-
         path = Path(a.csv)
         if path.exists() and not a.force:
             raise jira.Fail(f"{path} exists; use --force to replace it.", 3)
         issues, more = self.jira.search(a.jql, jira.LIST_FIELDS, a.max)
         columns = EXPORT_COLUMNS + (["completed_on"] if a.completed_on else [])
-        # "x" fails if another process made the file while the issues were being read; --force asks for "w".
+        # Every row, with its completion date, is read before the file is opened: a Jira failure on the way then
+        # leaves no partial file, and with --force the old file is not lost.
+        rows = []
+        for issue in issues:
+            row = self.export_row(issue)
+            if a.completed_on:
+                row.append(self.jira.completed_on(issue["key"]))
+            rows.append(row)
+        self.write_csv(path, columns, rows, a.force)
+        self.say(
+            f"wrote {len(rows)} row(s) to {path}"
+            + ("; more exist, raise --max" if more else "")
+        )
+
+    @staticmethod
+    def write_csv(
+        path: Path, columns: list[str], rows: list[list[str]], replace: bool
+    ) -> None:
+        import csv
+
+        # "x" fails if another process made the file meanwhile; --force asks for "w".
         try:
             handle = path.open(
-                "w" if a.force else "x", newline="", encoding="utf-8-sig"
+                "w" if replace else "x", newline="", encoding="utf-8-sig"
             )
         except FileExistsError:
             raise jira.Fail(f"{path} exists; use --force to replace it.", 3) from None
         with handle:
             writer = csv.writer(handle)
             writer.writerow(columns)
-            for issue in issues:
-                row = self.export_row(issue)
-                if a.completed_on:
-                    row.append(self.jira.completed_on(issue["key"]))
+            for row in rows:
                 writer.writerow([csv_cell(cell) for cell in row])
-        self.say(
-            f"wrote {len(issues)} row(s) to {path}"
-            + ("; more exist, raise --max" if more else "")
-        )
 
     @staticmethod
     def export_row(issue: dict[str, Any]) -> list[str]:
@@ -288,11 +304,19 @@ def build_parser() -> argparse.ArgumentParser:
         help="cut each text at this length (default 1500)",
     )
     s.add_argument("--full", action="store_true", help="do not cut texts")
-    s.add_argument("--json", action="store_true", help="the raw Jira answer")
+    s.add_argument(
+        "--json",
+        action="store_true",
+        help="the raw Jira answer, wrapped with an untrusted-data notice",
+    )
     s = add("search", "issues matching a JQL query")
     s.add_argument("jql")
     s.add_argument("--max", type=int, default=100)
-    s.add_argument("--json", action="store_true")
+    s.add_argument(
+        "--json",
+        action="store_true",
+        help="the raw Jira answers, wrapped with an untrusted-data notice",
+    )
     s = add("mine", "your open issues, grouped by parent and ordered by due date")
     s.add_argument("--all", action="store_true", help="include finished issues")
     s.add_argument("--max", type=int, default=200)
