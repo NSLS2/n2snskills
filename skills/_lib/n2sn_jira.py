@@ -16,12 +16,13 @@ Only GET requests can be made, to the paths in GET_PATHS; the client refuses any
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import json
 import os
 import re
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -41,6 +42,7 @@ KEY = r"[A-Z][A-Z0-9]{1,9}-[0-9]{1,7}"
 KEY_RE = re.compile(KEY)
 TOKEN_RE = re.compile(r"^[A-Za-z0-9._=+/-]{20,4096}$")
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+CONTROL_RE = re.compile(r"[\x00-\x1f\x7f\x85\u2028\u2029]+")
 MAX_TRIES = 3
 MAX_WAIT = 30.0  # the longest wait for a retry that is worth it: if Jira asks for more, the command stops instead
 
@@ -255,11 +257,23 @@ def dig(data: Any, *keys: str, default: Any = None) -> Any:
     return default if data is None else data
 
 
+def defang(text: str) -> str:
+    """Text written by others, made safe to print inside the untrusted-data fence: the comment markers that could
+    close it, or open another, are broken up."""
+    return text.replace("<!--", "<! --").replace("-->", "-- >")
+
+
+def one_line(value: Any) -> str:
+    """Text written by others on one output line: line breaks and other control characters become a space, so it
+    cannot pass for a separate line of output, and the fence markers are broken up (see `defang`)."""
+    return defang(CONTROL_RE.sub(" ", str(value))).strip()
+
+
 def display_name(person: Any) -> str:
     """The name Jira shows for a person, in full ("Surname, Given"), so that two people with one surname differ."""
     if not person:
         return "-"
-    return str(person.get("displayName") or "?").strip()
+    return one_line(person.get("displayName") or "?")
 
 
 def moment(text: str) -> dt.datetime:
@@ -290,7 +304,7 @@ def issue_line(
     f = issue["fields"]
     parts = [
         f"{indent}{issue['key']:<12}",
-        f"{dig(f, 'status', 'name', default='?'):<12}",
+        f"{one_line(dig(f, 'status', 'name', default='?')):<12}",
         f"{display_name(f.get('assignee')):<24}",
         f"due {f.get('duedate') or '-':<10}",
     ]
@@ -298,7 +312,7 @@ def issue_line(
         " ".join(parts)
         + due_flag(f, today, done_status)
         + " | "
-        + str(f.get("summary", ""))[:110]
+        + one_line(f.get("summary", ""))[:110]
     )
 
 
@@ -311,9 +325,8 @@ def blockers(fields: dict[str, Any], done_status: str) -> list[str]:
         if dig(link, "type", "name") == "Blocks" and other:
             other_fields = other.get("fields") or {}
             if not is_done(other_fields, done_status):
-                found.append(
-                    f"{other['key']} ({dig(other_fields, 'status', 'name', default='?')})"
-                )
+                status = one_line(dig(other_fields, "status", "name", default="?"))
+                found.append(f"{other['key']} ({status})")
     return found
 
 
@@ -499,7 +512,8 @@ class Jira:
             found.extend(batch)
             start += len(batch)
             total = page.get("total", total)
-        return found, total
+        # a comment added between the two reads must not make the tail longer than asked for
+        return found[-count:], total
 
     def transitions(self, key: str) -> list[dict[str, Any]]:
         data = self.get(f"/rest/api/3/issue/{need_key(key)}/transitions")
@@ -523,6 +537,19 @@ class Commands:
 
     def say(self, text: str = "") -> None:
         print(text, file=self.out)
+
+    @contextlib.contextmanager
+    def fenced(self) -> Iterator[None]:
+        """Everything printed inside is marked as untrusted text written by others."""
+        self.say(UNTRUSTED_BEGIN)
+        try:
+            yield
+        finally:
+            self.say(UNTRUSTED_END)
+
+    def execute(self, name: str, args: Any) -> None:
+        """Run the command `name`; a command class that prints text written by others fences it here."""
+        getattr(self, "cmd_" + name.replace("-", "_"))(args)
 
 
 class Seams(NamedTuple):
@@ -556,7 +583,7 @@ def run(
         environ = dict(os.environ) if seams.environ is None else seams.environ
         client = Client(settings, Auth(settings, environ), seams.transport, clock)
         command = commands(Jira(client, settings), clock, out)
-        getattr(command, "cmd_" + args.command.replace("-", "_"))(args)
+        command.execute(args.command, args)
     except Fail as failure:
         print(f"jira: {failure}", file=err)
         return failure.code

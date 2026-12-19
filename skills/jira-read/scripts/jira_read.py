@@ -49,6 +49,18 @@ def csv_cell(value: str) -> str:
     return text
 
 
+FENCED_COMMANDS = {
+    "issue",
+    "search",
+    "mine",
+    "tree",
+    "history",
+    "transitions",
+    "user",
+    "watch",
+}
+
+
 def link_lines(fields: dict[str, Any]) -> Iterator[str]:
     """One line per issue link, worded from the point of view of this issue."""
     for link in fields.get("issuelinks") or []:
@@ -56,9 +68,9 @@ def link_lines(fields: dict[str, Any]) -> Iterator[str]:
         phrase = kind.get("inward") if "inwardIssue" in link else kind.get("outward")
         other = link.get("inwardIssue") or link.get("outwardIssue") or {}
         other_fields = other.get("fields") or {}
-        status = jira.dig(other_fields, "status", "name", default="?")
-        summary = str(other_fields.get("summary", ""))[:80]
-        yield f"  {phrase}: {other.get('key')} [{status}] {summary}"
+        status = jira.one_line(jira.dig(other_fields, "status", "name", default="?"))
+        summary = jira.one_line(other_fields.get("summary", ""))[:80]
+        yield f"  {jira.one_line(phrase)}: {other.get('key')} [{status}] {summary}"
 
 
 def shorten(text: str, args: argparse.Namespace, note: str) -> str:
@@ -69,6 +81,15 @@ def shorten(text: str, args: argparse.Namespace, note: str) -> str:
 
 
 class ReadCommands(jira.Commands):
+    def execute(self, name: str, args: argparse.Namespace) -> None:
+        """Every command that prints text written by others prints it inside the untrusted-data fence, except with
+        --json, whose output is an envelope that says the same."""
+        if name in FENCED_COMMANDS and not getattr(args, "json", False):
+            with self.fenced():
+                super().execute(name, args)
+        else:
+            super().execute(name, args)
+
     def say_json(self, data: Any) -> None:
         """The raw Jira answer, in an envelope that says it holds text written by others."""
         envelope = {"untrusted_external_data": jira.UNTRUSTED_NOTICE, "data": data}
@@ -98,21 +119,19 @@ class ReadCommands(jira.Commands):
         )
         for line in link_lines(f):
             self.say(line)
-        self.say(jira.UNTRUSTED_BEGIN)
         self.show_description(f, a)
         self.show_comments(f, a)
-        self.say(jira.UNTRUSTED_END)
 
     def detail_line(self, f: dict[str, Any]) -> str:
         return (
-            f"  type {jira.dig(f, 'issuetype', 'name')} | parent {jira.dig(f, 'parent', 'key', default='-')} | "
+            f"  type {jira.one_line(jira.dig(f, 'issuetype', 'name'))} | parent {jira.dig(f, 'parent', 'key', default='-')} | "
             f"reporter {jira.display_name(f.get('reporter'))} | start {f.get(self.s.start_field) or '-'} | "
-            f"estimate {jira.estimate_of(f)} | watchers {jira.watch_count(f)} | "
-            f"labels {', '.join(f.get('labels') or []) or '-'}"
+            f"estimate {jira.one_line(jira.estimate_of(f))} | watchers {jira.watch_count(f)} | "
+            f"labels {jira.one_line(', '.join(f.get('labels') or [])) or '-'}"
         )
 
     def show_description(self, f: dict[str, Any], a: argparse.Namespace) -> None:
-        text = jira.adf_to_text(f.get("description"))
+        text = jira.defang(jira.adf_to_text(f.get("description")))
         if text:
             self.say("DESCRIPTION:\n" + shorten(text, a, "\n[cut; --full shows all]"))
 
@@ -121,7 +140,7 @@ class ReadCommands(jira.Commands):
         if total:
             self.say(f"COMMENTS ({total}; last {len(shown)} shown):")
         for c in shown:
-            body = shorten(jira.adf_to_text(c.get("body")), a, " [cut]")
+            body = shorten(jira.defang(jira.adf_to_text(c.get("body"))), a, " [cut]")
             self.say(
                 f"--- {c['created'][:16]} {jira.display_name(c.get('author'))}\n{body}"
             )
@@ -151,7 +170,8 @@ class ReadCommands(jira.Commands):
         for issue in issues:
             parent = issue["fields"].get("parent") or {}
             key = parent.get("key", "(no parent)")
-            names[key] = str(jira.dig(parent, "fields", "summary", default=""))[:70]
+            summary = jira.dig(parent, "fields", "summary", default="")
+            names[key] = jira.one_line(summary)[:70]
             groups.setdefault(key, []).append(issue)
         for key, items in groups.items():
             self.say(f"{key} {names[key]}")
@@ -180,7 +200,7 @@ class ReadCommands(jira.Commands):
         def show(issue: dict[str, Any], depth: int) -> None:
             fields = issue["fields"]
             self.say(self.tree_line(issue, depth))
-            name = jira.dig(fields, "status", "name", default="?")
+            name = jira.one_line(jira.dig(fields, "status", "name", default="?"))
             counts[name] = counts.get(name, 0) + 1
             kind = jira.dig(fields, "issuetype", "name")
             if depth < limit and (a.deep or kind in ("Epic", "Initiative")):
@@ -200,15 +220,19 @@ class ReadCommands(jira.Commands):
     def cmd_history(self, a: argparse.Namespace) -> None:
         rows = self.jira.status_history(a.key)
         for when, who, before, after in rows:
-            self.say(f"{when} {who:<12} {before} -> {after}")
+            self.say(
+                f"{when} {who:<24} {jira.one_line(before)} -> {jira.one_line(after)}"
+            )
         done = [r for r in rows if r[3] == self.s.done]
         self.say(f"completed_on: {done[-1][0] if done else '(not completed)'}")
 
     def cmd_transitions(self, a: argparse.Namespace) -> None:
         issue = self.jira.get_issue(a.key, "status")
-        self.say(f"{a.key} is {issue['fields']['status']['name']}")
+        self.say(f"{a.key} is {jira.one_line(issue['fields']['status']['name'])}")
         for t in self.jira.transitions(a.key):
-            self.say(f"  {t['name']} -> {t['to']['name']}")
+            self.say(
+                f"  {jira.one_line(t['name'])} -> {jira.one_line(t['to']['name'])}"
+            )
 
     def cmd_user(self, a: argparse.Namespace) -> None:
         if jira.EMAIL_RE.fullmatch(a.email) is None:
@@ -216,7 +240,7 @@ class ReadCommands(jira.Commands):
         found = self.jira.find_people(a.email)
         for u in found:
             self.say(
-                f"{u.get('accountId')} | {u.get('displayName')} | {u.get('emailAddress')}"
+                f"{jira.one_line(u.get('accountId'))} | {jira.display_name(u)} | {jira.one_line(u.get('emailAddress'))}"
             )
         if not found:
             self.say("no match")
@@ -279,7 +303,8 @@ class ReadCommands(jira.Commands):
         people = listed.get("watchers", [])
         self.say(f"{key}: {len(people)} watcher(s)")
         for w in people:
-            self.say(f"  {w.get('displayName')} | {w.get('emailAddress') or '-'}")
+            email = jira.one_line(w.get("emailAddress") or "-")
+            self.say(f"  {jira.display_name(w)} | {email}")
 
 
 def build_parser() -> argparse.ArgumentParser:

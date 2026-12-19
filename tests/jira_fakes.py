@@ -108,6 +108,7 @@ class FakeJira:
         )
         self.retry_after = "1"  # what scripted answers say in Retry-After
         self.forbidden = []  # paths that end like this are answered with a 403
+        self.arriving = []  # comments that appear on an issue when its comment endpoint is first read
         self.people = {"acc-alice": ALICE, "acc-bob": BOB}
         self.fixed_routes = {
             ("GET", "/rest/api/3/myself"): lambda q, b: ALICE,
@@ -255,6 +256,8 @@ class FakeJira:
         }
 
     def get_comments(self, issue, query, body):
+        issue["comments"].extend(self.arriving)
+        self.arriving = []
         start = int(query.get("startAt", 0))
         size = min(int(query.get("maxResults", 100)), self.comment_endpoint_cap)
         comments = issue["comments"]

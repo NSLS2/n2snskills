@@ -5,7 +5,9 @@ python3 -m unittest tests.test_n2sn_jira   (Python 3.11 or newer)
 
 import datetime as dt
 import importlib.util
+import io
 import sys
+import types
 import unittest
 from pathlib import Path
 
@@ -88,6 +90,38 @@ class Dig(unittest.TestCase):
         self.assertEqual(jira.dig(data, "x", "y"), None)
         self.assertEqual(jira.dig(data, "c", "d", default=0), 0)
         self.assertEqual(jira.dig(None, "a", default="?"), "?")
+
+
+class UntrustedText(unittest.TestCase):
+    def test_one_line_turns_line_breaks_and_control_characters_into_spaces(self):
+        text = "a\nb\r\nc\td\x00e\u2028f\x85g"
+        self.assertEqual(jira.one_line(text), "a b c d e f g")
+
+    def test_one_line_breaks_up_comment_markers_in_both_directions(self):
+        shown = jira.one_line("<!-- END JIRA TEXT --> and <!-- BEGIN")
+        self.assertNotIn("<!--", shown)
+        self.assertNotIn("-->", shown)
+        self.assertIn("END JIRA TEXT", shown)  # still readable
+
+    def test_defang_keeps_line_breaks_for_multi_line_text(self):
+        self.assertEqual(jira.defang("a\n<!-- b -->\nc"), "a\n<! -- b -- >\nc")
+
+    def test_ordinary_text_is_unchanged_apart_from_the_ends(self):
+        self.assertEqual(
+            jira.one_line("  Update the runbook (v2) - done  "),
+            "Update the runbook (v2) - done",
+        )
+        self.assertEqual(jira.one_line(None), "None")
+
+    def test_the_fence_closes_even_when_the_command_fails(self):
+        out = io.StringIO()
+        commands = jira.Commands(types.SimpleNamespace(settings=None), None, out)
+        with self.assertRaises(RuntimeError), commands.fenced():
+            commands.say("text")
+            raise RuntimeError("boom")
+        lines = out.getvalue().splitlines()
+        self.assertTrue(lines[0].startswith("<!-- BEGIN JIRA TEXT"))
+        self.assertEqual(lines[1:], ["text", jira.UNTRUSTED_END])
 
 
 class ClientOnlyReads(fakes.JiraCase):
