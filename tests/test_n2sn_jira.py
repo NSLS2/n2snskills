@@ -1,0 +1,199 @@
+"""Tests for skills/_lib/n2sn_jira.py: the pieces both Jira skills share.
+
+python3 -m unittest tests.test_n2sn_jira   (Python 3.11 or newer)
+"""
+
+import datetime as dt
+import importlib.util
+import sys
+import unittest
+from pathlib import Path
+
+if not hasattr(dt, "UTC"):  # added in Python 3.11
+    raise unittest.SkipTest("the Jira skills need Python 3.11 or newer")
+
+TESTS = Path(__file__).resolve().parent
+ROOT = TESTS.parent
+
+
+def load(name, path):
+    """Load a module by path once, so that every test file shares it."""
+    if name not in sys.modules:
+        spec = importlib.util.spec_from_file_location(name, path)
+        sys.modules[name] = module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+    return sys.modules[name]
+
+
+fakes = load("jira_fakes_under_test", TESTS / "jira_fakes.py")
+jira, lib = fakes.jira, fakes.lib
+TOKEN, CLOUD, SITE, ALICE, BOB = (
+    fakes.TOKEN,
+    fakes.CLOUD,
+    fakes.SITE,
+    fakes.ALICE,
+    fakes.BOB,
+)
+FakeClock = fakes.FakeClock
+
+
+class RetryDelay(unittest.TestCase):
+    def reply(self, status, **headers):
+        return lib.Reply(status, "", headers)
+
+    def test_a_read_is_repeated_after_a_connection_problem_or_a_5xx(self):
+        self.assertEqual(jira.retry_delay("GET", 0), 1.0)
+        self.assertEqual(jira.retry_delay("GET", 1), 2.0)
+        self.assertEqual(jira.retry_delay("GET", 0, self.reply(503)), 1.0)
+
+    def test_a_write_is_not_repeated_after_a_connection_problem_or_a_5xx(self):
+        self.assertIsNone(jira.retry_delay("POST", 0))
+        self.assertIsNone(jira.retry_delay("PUT", 0, self.reply(500)))
+
+    def test_any_request_is_repeated_after_a_429_and_the_wait_is_capped(self):
+        for method in ("GET", "POST"):
+            self.assertEqual(jira.retry_delay(method, 0, self.reply(429)), 2.0)
+        self.assertEqual(
+            jira.retry_delay("GET", 0, self.reply(429, **{"retry-after": "7"})), 7.0
+        )
+        self.assertEqual(
+            jira.retry_delay("GET", 0, self.reply(429, **{"retry-after": "900"})), 20.0
+        )
+
+    def test_the_last_attempt_never_waits(self):
+        last = jira.MAX_TRIES - 1
+        self.assertIsNone(jira.retry_delay("GET", last))
+        self.assertIsNone(jira.retry_delay("GET", last, self.reply(429)))
+
+    def test_other_answers_are_final(self):
+        for status in (200, 400, 401, 404):
+            self.assertIsNone(jira.retry_delay("GET", 0, self.reply(status)))
+
+
+class Dig(unittest.TestCase):
+    def test_walks_nested_dictionaries(self):
+        self.assertEqual(jira.dig({"a": {"b": 1}}, "a", "b"), 1)
+
+    def test_a_missing_key_a_null_or_a_non_dictionary_gives_the_default(self):
+        data = {"a": None, "c": [1]}
+        self.assertEqual(jira.dig(data, "a", "b", default="-"), "-")
+        self.assertEqual(jira.dig(data, "x", "y"), None)
+        self.assertEqual(jira.dig(data, "c", "d", default=0), 0)
+        self.assertEqual(jira.dig(None, "a", default="?"), "?")
+
+
+class ClientOnlyReads(fakes.JiraCase):
+    def test_it_cannot_write_and_nothing_is_sent(self):
+        client = self.client()
+        for method in ("POST", "PUT", "DELETE", "PATCH"):
+            with self.subTest(method=method), self.assertRaises(lib.Exit) as caught:
+                client.request(method, "/rest/api/3/issue/TEST-1")
+            self.assertEqual(caught.exception.code, 2)
+        self.assertEqual(self.fake.requests, [])
+
+    def test_a_path_that_is_not_listed_is_refused_before_any_request(self):
+        client = self.client()
+        for path in ("/rest/api/3/project", "/rest/api/3/issue/TEST-1/properties"):
+            with self.subTest(path=path), self.assertRaises(lib.Exit) as caught:
+                client.request("GET", path)
+            self.assertEqual(caught.exception.code, 2)
+        self.assertEqual(self.fake.requests, [])
+
+
+class TextConversion(unittest.TestCase):
+    def test_adf_to_text_handles_mentions_links_tables_and_unknown_nodes(self):
+        doc = {
+            "type": "doc",
+            "content": [
+                {
+                    "type": "paragraph",
+                    "content": [
+                        {"type": "text", "text": "Hi "},
+                        {"type": "mention", "attrs": {"text": "@alice"}},
+                        {"type": "text", "text": " see ", "marks": []},
+                        {
+                            "type": "text",
+                            "text": "this",
+                            "marks": [
+                                {
+                                    "type": "link",
+                                    "attrs": {"href": "https://example.org/a"},
+                                }
+                            ],
+                        },
+                    ],
+                },
+                {
+                    "type": "table",
+                    "content": [
+                        {
+                            "type": "tableRow",
+                            "content": [
+                                {
+                                    "type": "tableCell",
+                                    "content": [
+                                        {
+                                            "type": "paragraph",
+                                            "content": [{"type": "text", "text": "a"}],
+                                        }
+                                    ],
+                                },
+                                {
+                                    "type": "tableCell",
+                                    "content": [
+                                        {
+                                            "type": "paragraph",
+                                            "content": [{"type": "text", "text": "b"}],
+                                        }
+                                    ],
+                                },
+                            ],
+                        }
+                    ],
+                },
+                {
+                    "type": "mysteryBlock",
+                    "content": [
+                        {
+                            "type": "paragraph",
+                            "content": [{"type": "text", "text": "kept"}],
+                        }
+                    ],
+                },
+            ],
+        }
+        text = jira.adf_to_text(doc)
+        self.assertIn("Hi @alice see this (https://example.org/a)", text)
+        self.assertIn("a | b", text)
+        self.assertIn("kept", text)
+        self.assertEqual(jira.adf_to_text(None), "")
+
+    def test_nested_lists_headings_and_code_blocks(self):
+        item = lambda text, *more: {
+            "type": "listItem",
+            "content": [
+                {"type": "paragraph", "content": [{"type": "text", "text": text}]},
+                *more,
+            ],
+        }
+        inner = {"type": "orderedList", "content": [item("deep one"), item("deep two")]}
+        document = {
+            "type": "doc",
+            "content": [
+                {
+                    "type": "heading",
+                    "attrs": {"level": 2},
+                    "content": [{"type": "text", "text": "Title"}],
+                },
+                {"type": "bulletList", "content": [item("outer", inner)]},
+                {"type": "codeBlock", "content": [{"type": "text", "text": "ls -l"}]},
+            ],
+        }
+        self.assertEqual(
+            jira.adf_to_text(document),
+            "## Title\n- outer\n  1. deep one\n  2. deep two\n```\nls -l\n```",
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
