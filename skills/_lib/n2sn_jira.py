@@ -42,7 +42,12 @@ KEY = r"[A-Z][A-Z0-9]{1,9}-[0-9]{1,7}"
 KEY_RE = re.compile(KEY)
 TOKEN_RE = re.compile(r"^[A-Za-z0-9._=+/-]{20,4096}$")
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
-CONTROL_RE = re.compile(r"[\x00-\x1f\x7f\x85\u2028\u2029]+")
+CONTROL_RE = re.compile(
+    r"[\x00-\x1f\x7f-\x9f\u2028\u2029]+"
+)  # also line breaks: for one line of output
+TERMINAL_RE = re.compile(
+    r"[\x00-\x08\x0b-\x1f\x7f-\x9f]"
+)  # what a terminal acts on; not line feed or tab
 MAX_TRIES = 3
 MAX_WAIT = 30.0  # the longest wait for a retry that is worth it: if Jira asks for more, the command stops instead
 
@@ -264,8 +269,11 @@ def dig(data: Any, *keys: str, default: Any = None) -> Any:
 
 
 def defang(text: str) -> str:
-    """Text written by others, made safe to print inside the untrusted-data fence: the comment markers that could
-    close it, or open another, are broken up."""
+    """Text written by others, made safe to print inside the untrusted-data fence. Control characters that a
+    terminal acts on (an escape sequence can clear the screen and with it the notice) are removed; line feeds and
+    tabs stay. The comment markers that could close the fence, or open another, are broken up afterwards, so removing
+    a character cannot make one."""
+    text = TERMINAL_RE.sub("", text).replace("\u2028", "\n").replace("\u2029", "\n")
     return text.replace("<!--", "<! --").replace("-->", "-- >")
 
 

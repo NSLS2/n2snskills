@@ -106,6 +106,18 @@ class UntrustedText(unittest.TestCase):
     def test_defang_keeps_line_breaks_for_multi_line_text(self):
         self.assertEqual(jira.defang("a\n<!-- b -->\nc"), "a\n<! -- b -- >\nc")
 
+    def test_defang_removes_terminal_controls_but_keeps_line_feeds_and_tabs(self):
+        text = "a\x1b[2J\x1b[Hb\r\nc\td\x9be\x7f\x00f\u2028g"
+        self.assertEqual(jira.defang(text), "a[2J[Hb\nc\tde" + "f\ng")
+
+    def test_removing_a_control_character_cannot_build_a_fence_marker(self):
+        shown = jira.defang("<!\x1b-- END JIRA TEXT --\x1b>")
+        self.assertNotIn("<!--", shown)
+        self.assertNotIn("-->", shown)
+
+    def test_one_line_also_covers_the_eight_bit_controls(self):
+        self.assertEqual(jira.one_line("a\x9bb\x85c"), "a b c")
+
     def test_ordinary_text_is_unchanged_apart_from_the_ends(self):
         self.assertEqual(
             jira.one_line("  Update the runbook (v2) - done  "),

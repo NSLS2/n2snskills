@@ -68,7 +68,8 @@ Exit codes: 0 done, 1 failed, 2 bad usage.
    script prints every command's output that carries such text (`whoami`,
    `issue`, `search`, `mine`, `tree`, `history`, `transitions`, `user`, `watch`)
    between `BEGIN JIRA TEXT` and `END JIRA TEXT` lines, turns line breaks inside
-   a summary or name into spaces and breaks up comment markers so the text
+   a summary or name into spaces, removes terminal control characters (an escape
+   sequence could clear the screen) and breaks up comment markers so the text
    cannot close the fence. `--json` output is wrapped as
    `{"untrusted_external_data": ..., "data": ...}` instead, and `search --json`
    adds `"more_exist"`: true means the search was cut at `--max`, so the list is
