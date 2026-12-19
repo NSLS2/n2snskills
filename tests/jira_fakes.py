@@ -108,10 +108,14 @@ class FakeJira:
         )
         self.retry_after = "1"  # what scripted answers say in Retry-After
         self.forbidden = []  # paths that end like this are answered with a 403
+        self.me = ALICE  # the account /myself answers with
+        self.raw_answer = (
+            None  # bytes to answer every request with, as a 200, instead of JSON
+        )
         self.arriving = []  # comments that appear on an issue when its comment endpoint is first read
         self.people = {"acc-alice": ALICE, "acc-bob": BOB}
         self.fixed_routes = {
-            ("GET", "/rest/api/3/myself"): lambda q, b: ALICE,
+            ("GET", "/rest/api/3/myself"): lambda q, b: self.me,
             ("GET", "/rest/api/3/user/assignable/search"): self.find_people,
             ("GET", "/rest/api/3/search/jql"): lambda q, b: self.search(q),
         }
@@ -214,6 +218,8 @@ class FakeJira:
             return status, json.dumps(payload).encode(), headers
         if any(parts.path.endswith(end) for end in self.forbidden):
             return 403, b'{"errorMessages": ["not allowed"]}', {}
+        if self.raw_answer is not None:
+            return 200, self.raw_answer, {}
         assert parts.path.startswith(CLOUD), parts.path
         reply = self.route(method, parts.path[len(CLOUD) :], query, body)
         status, payload = reply if isinstance(reply, tuple) else (200, reply)

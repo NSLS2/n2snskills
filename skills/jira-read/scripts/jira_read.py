@@ -50,6 +50,7 @@ def csv_cell(value: str) -> str:
 
 
 FENCED_COMMANDS = {
+    "whoami",
     "issue",
     "search",
     "mine",
@@ -90,16 +91,21 @@ class ReadCommands(jira.Commands):
         else:
             super().execute(name, args)
 
-    def say_json(self, data: Any) -> None:
-        """The raw Jira answer, in an envelope that says it holds text written by others."""
+    def say_json(self, data: Any, **extra: Any) -> None:
+        """The raw Jira answer, in an envelope that says it holds text written by others. `extra` adds keys that
+        are ours, such as whether a search was cut short."""
         envelope = {"untrusted_external_data": jira.UNTRUSTED_NOTICE, "data": data}
-        self.say(json.dumps(envelope, indent=1))
+        self.say(json.dumps({**envelope, **extra}, indent=1))
 
     def cmd_whoami(self, a: argparse.Namespace) -> None:
         me = self.jira.me()
-        self.say(
-            f"{me.get('displayName')} | {me.get('emailAddress')} | accountId {me.get('accountId')} | active {me.get('active')}"
-        )
+        fields = [
+            jira.display_name(me),
+            jira.one_line(me.get("emailAddress")),
+            f"accountId {jira.one_line(me.get('accountId'))}",
+            f"active {jira.one_line(me.get('active'))}",
+        ]
+        self.say(" | ".join(fields))
         token_file = self.jira.client.auth.token_file
         self.say(
             f"credentials: Bearer token from {token_file}; API {self.s.api.split('/ex/')[0]}"
@@ -148,7 +154,7 @@ class ReadCommands(jira.Commands):
     def cmd_search(self, a: argparse.Namespace) -> None:
         issues, more = self.jira.search(a.jql, jira.LIST_FIELDS, a.max)
         if a.json:
-            self.say_json(issues)
+            self.say_json(issues, more_exist=more)
             return
         today = self.clock.today()
         for issue in issues:
@@ -340,7 +346,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument(
         "--json",
         action="store_true",
-        help="the raw Jira answers, wrapped with an untrusted-data notice",
+        help="the raw Jira answers, wrapped with an untrusted-data notice and a more_exist flag",
     )
     s = add("mine", "your open issues, grouped by parent and ordered by due date")
     s.add_argument("--all", action="store_true", help="include finished issues")

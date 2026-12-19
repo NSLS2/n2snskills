@@ -166,7 +166,7 @@ def error_detail(body: str) -> str:
         ]
     except (ValueError, AttributeError):
         return ""
-    return "; ".join(parts)[:400]
+    return one_line("; ".join(parts))[:400]
 
 
 class Client:
@@ -218,9 +218,15 @@ class Client:
         raise AssertionError("not reached: the last attempt never asks for a delay")
 
     def _answer(self, method: str, path: str, reply: lib.Reply) -> Any:
-        if reply.status in (200, 201, 204):
+        if reply.status not in (200, 201, 204):
+            raise Fail(self._explain(method, path, reply))
+        try:
             return json.loads(reply.body) if reply.body.strip() else None
-        raise Fail(self._explain(method, path, reply))
+        except ValueError:
+            raise Fail(
+                f"Jira's answer to {method} {path} ({reply.status}) is not JSON: "
+                "something between here and Jira, such as a proxy or an error page, may have answered."
+            ) from None
 
     @staticmethod
     def _rate_limited(reply: lib.Reply) -> str:
