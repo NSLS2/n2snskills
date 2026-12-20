@@ -1,4 +1,10 @@
 ---
+# Credit: the list of AI-sounding prose patterns under "Prose" (dashes, run-ups,
+# one-line closers, vague relationship verbs, decorative bold and headings,
+# overused words, sentences about the page) is paraphrased from the pattern list
+# of the humanizer skill, https://github.com/blader/humanizer, SKILL.md version
+# 5.0.2, commit 772ddef05eaca885ea74a24eb3ff56c96a200a3b, MIT licence. The
+# licence text is in opencode/agents/README.md, Third-party content.
 description: "Writes or updates a page of the NSLS-II documentation site (the n2sndocs repository) using the n2sndocs-writing skill, in an n2sndocs worktree that the caller has already made. It also writes or tidies a README.md anywhere else, such as a role README in the ansible repository. It drafts first, in its reply, and asks once before writing anything; with nobody able to answer (started as a subagent) it hands back the draft and the gaps instead. It runs no commands: it hands back the changed files, a suggested commit message and the exact build and lint commands for the caller to run. Give it the path and every fact the text needs (commands, hostnames, paths, versions, behaviour); it will not invent them and marks gaps instead. To talk to it yourself, set mode all for it in your own opencode.json."
 mode: subagent
 color: "#27AE60"

@@ -272,7 +272,7 @@ on the final content.
    git does not track yet:
 
    ```bash
-   PAT='you|your|we|our|should|might|will|there (is|are)'
+   PAT='you|your|yours|yourself|we|our|ours|should|might|could|try|will|there (is|are)'
    git diff HEAD -U0 | grep -v '^+++ ' | grep -n -i -E "^\+.*\b($PAT)\b"
    git ls-files --others --exclude-standard -z | xargs -0 -r grep -H -n -i -I -E "\b($PAT)\b"
    ```

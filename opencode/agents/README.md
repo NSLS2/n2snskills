@@ -418,7 +418,39 @@ frontmatter.
 
 ## Third-party content
 
-`code-critic.md`, `presentation-plan.md` and `docs-writer.md` are original to
-this repository. No agent here is adapted from other work; an agent that is
-must credit its source, commit and licence in a comment inside its frontmatter
-(rule 8), and the licence text goes in this section.
+`code-critic.md` and `presentation-plan.md` are original to this repository.
+`docs-writer.md` is original except for its list of AI-sounding prose patterns,
+which is paraphrased from the pattern list of the humanizer skill (below). An
+agent that is adapted from other work must credit its source, commit and
+licence in a comment inside its frontmatter (rule 8), and the licence text goes
+in this section.
+
+### humanizer
+
+Source: <https://github.com/blader/humanizer>, `SKILL.md` version 5.0.2, commit
+`772ddef05eaca885ea74a24eb3ff56c96a200a3b`. Used in `docs-writer.md`. MIT
+licence:
+
+```text
+MIT License
+
+Copyright (c) 2025 Siqi Chen
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
