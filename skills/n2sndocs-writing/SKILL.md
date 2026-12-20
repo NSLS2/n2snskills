@@ -196,9 +196,12 @@ repository, not in a clone of n2sndocs. The same holds for any other README or
   pages are for n2sndocs pages only: a README has no index entry and keeps its
   file name.
 - That repository's own `AGENTS.md`, `CONTRIBUTING.md` and linter config win
-  (line length, list markers). The site build treats a warning as an error, so
-  write only Markdown that builds: no inline HTML, a language on every code
-  fence, links that resolve.
+  (line length, list markers).
+- Write plain Markdown: no `{term}`, `{kbd}`, `{guilabel}` or other MyST role.
+  They show as raw backtick text wherever the file is read outside the site.
+  When the file is copied into the build, it must also build with no
+  warnings: no inline HTML, a language on every code fence, links that
+  resolve.
 - A README describes the code beside it. Check every variable, default, path
   and command against the role's `defaults/`, `tasks/`, `templates/` and
   `handlers/`; where they differ, report it instead of choosing one.
