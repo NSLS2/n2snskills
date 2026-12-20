@@ -14,7 +14,7 @@ Every shared agent is opt-in: none exists until you ask for it by name
 | --- | --- | --- |
 | [`code-critic`](code-critic.md) | Review of a change (uncommitted work, a commit, a branch or a PR) for bugs, security problems and deviations from the project's patterns, checked against its documentation. Read-only: it reads files, runs read-only `git` lookups and reads a pull request through the `github-pat` script. Run it on a model from a different provider than the one that wrote the code ([below](#choosing-the-model-for-code-critic)) | any web page, any skill |
 | [`presentation-plan`](presentation-plan.md) | Plan a talk or slide deck for a scientific or DOE audience: story first, then slide text, facts and sources, pictures and slide previews, kept in the deck's `storyboard.md`. It builds scratch copies, renders previews, downloads pictures and runs the deck's skills. Never changes the deck itself | shell (asks), any web page, any skill, edits (ask) |
-| [`docs-writer`](docs-writer.md) | A page for the NSLS-II documentation site (`n2sndocs`), through the `n2sndocs-writing` skill, in a worktree that **you** made. It also writes or tidies a `README.md` in another repository, such as an Ansible role README. It drafts first and asks once before writing, and every edit asks for your approval | none |
+| [`docs-writer`](docs-writer.md) | A page for the NSLS-II documentation site (`n2sndocs`), through the `n2sndocs-writing` skill, in a worktree that **you** made. It also writes or tidies a `README.md` in another repository, such as an Ansible role README. It drafts first and asks once before writing, and every edit asks for your approval | edits (ask), any directory (`external_directory`; the credential locations are denied) |
 
 None sets a model, so a subagent uses the model of the agent that started it.
 
@@ -32,6 +32,7 @@ everything.
 | shell, asks | `git` and `gh` lookups with other arguments (`git diff <rev>`, `git show <rev>`, `git blame <file>`, `gh pr diff <number>`) | those, and every command not listed; every other `git` command is denied | nothing |
 | shell, other | denied | | denied |
 | edit, write | no | `storyboard.md` without asking, anything else asks | inside a folder named `n2sndocs*`, or a `README.md` elsewhere, and every edit asks; `AGENTS.md`, `CLAUDE.md` and `.opencode/*` are denied even there |
+| directories outside the working directory (`external_directory`) | not set: OpenCode's own default applies; the credential locations are denied | the same | any directory, without asking; the credential locations are denied |
 | `question` (ask you a multiple-choice question) | not set | yes, without asking | yes, without asking |
 | `webfetch`, `websearch` | any page; yes | any page; yes | none |
 | skills | any | the deck's skills without asking (`bnl-pptx`, `bnl-branding`, `figures`, `image-generation`, `image-enhancer`, `nsls2-artwork`, `n2sn-docs`); any other follows OpenCode's default for a skill with no rule | `n2sndocs-writing`, `n2sn-docs`, `nsls2-commit` |

@@ -30,10 +30,10 @@ rewritten text. Do not reword untouched paragraphs to apply them.
 
 | Instead of | Write |
 | --- | --- |
-| You call it at `gateway.example.org` with your BNL sign-in. | A client calls the gateway at `gateway.example.org` with an OAuth 2.0 access token. |
+| You call it at `gateway.example.org` with your BNL sign-in. | A client calls the gateway at `gateway.example.org` with a BNL sign-in. |
 | If you cannot tell which one refused the request, send DSSI the time of the call. | If the refusing component is not clear, send DSSI the time of the call. |
-| When you go over the limit, the gateway refuses the request. | A caller over the limit gets a `403`. |
-| You need no Azure account. | The gateway calls the models with its own Azure identity, so a client holds no Azure credentials. |
+| When you go over the limit, the gateway refuses the request. | When a caller goes over the limit, the gateway refuses the request. |
+| You need no Azure account. | A client needs no Azure account. |
 
 ## Mood
 
