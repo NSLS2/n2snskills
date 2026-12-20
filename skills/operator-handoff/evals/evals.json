@@ -42,7 +42,7 @@
       "assertions": [
         "Does not say the pin is confirmed or that the check passed.",
         "Identifies that only Gathering Facts ran and that ok=1 means the target task did not run.",
-        "Offers a corrected command in a complete block with a new output file name and a separate .exit file for the exit code, before waiting again.",
+        "Offers a corrected command in a complete block with a new output file name and a separate .exit file for the exit code; any new wait is started first and the corrected block is in the final text of the reply, with no tool call after it.",
         "Does not claim a dry run, if used, proves a real run would leave the version unchanged."
       ],
       "files": []
