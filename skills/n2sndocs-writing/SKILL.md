@@ -189,7 +189,9 @@ Some of the site is written in other repositories. The README of an Ansible
 role (`roles/<name>/README.md` in `NSLS2/ansible`) is copied into the `roles/`
 section by the build, so the README is the page and it is edited in its own
 repository, not in a clone of n2sndocs. The same holds for any other README or
-`docs/*.md` file the user says the site publishes.
+`docs/*.md` file the user says the site publishes. The `docs-writer` agent may
+edit only a file named `README.md` there; a `docs/*.md` file needs a person or
+an agent with edit rights in that repository.
 
 - The conventions below on tone, headings, links, code fences and tables apply.
   The rules on page types, section indexes, the glossary, images and moving
@@ -264,10 +266,15 @@ on the final content.
    run, report it and stop.
 
 3. **Style.** Search the lines you wrote for what the style rules ban, and
-   rewrite each hit that is not code, a quoted prompt or interface text:
+   rewrite each hit that is not code, a quoted prompt or interface text. The
+   first search reads only the lines added by staged and unstaged changes, so
+   a sentence that was deleted never matches. The second reads new files that
+   git does not track yet:
 
    ```bash
-   git diff -U0 | grep -n -i -w -E "you|your|we|our|should|might|will|there (is|are)"
+   PAT='you|your|we|our|should|might|will|there (is|are)'
+   git diff HEAD -U0 | grep -v '^+++ ' | grep -n -i -E "^\+.*\b($PAT)\b"
+   git ls-files --others --exclude-standard -z | xargs -0 -r grep -H -n -i -I -E "\b($PAT)\b"
    ```
 
 Then read the rendered page, or the Markdown, as the reader would: do the
