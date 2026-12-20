@@ -88,15 +88,35 @@ type are in [references/page-skeletons.md](references/page-skeletons.md).
 
 ## Writing conventions
 
-- **Voice.** Neutral and practical. The Hitchhiker's Guide pastiche is
+- **Voice.** Neutral, formal and practical. The Hitchhiker's Guide pastiche is
   reserved for a few front-matter pages named in `AGENTS.md`
   ("Adams pastiche"); do not add jokes or callbacks anywhere else.
+- **Style.** The full rules are in [references/style.md](references/style.md),
+  taken from the FreeBSD Documentation Project Primer, the IEEE Control
+  Systems author guidelines and the Matplotlib documentation style guide. In
+  short, for new and rewritten text:
+  - Write about the system, not to the reader: no "you", "your", "we", "our"
+    or "one". Name the actor (the gateway, a client, DSSI).
+  - Instructions are imperative ("Copy the file to `/tmp`"), one per
+    sentence, with any condition first. Descriptive text states what the
+    system does and contains no instruction.
+  - Present simple tense, no "will". Active voice with the component as
+    subject. The passive only when the actor is unknown or for an error
+    condition.
+  - Short subject-verb-object sentences, no "There is" openers, few colons,
+    semicolons and parentheses, no questions to the reader.
+  - No "should", "might", "try", "could", no hype ("important", "clearly",
+    "very"), no "generally" or "a number of". State uncertainty as a fact with
+    its source.
+  - American spelling, the serial comma, no contractions.
+  A repository's own `AGENTS.md` and `CONTRIBUTING.md` win where they differ.
 - **Plain prose.** Open a page with how the thing works, not a list of its
-  benefits. No em-dashes or en-dashes, no filler ("Basically", "It is
-  important to"), no sentence that describes the page instead of the
-  system ("This section covers...", "The table below compares..."), and
-  no heading repeated as the sentence under it. When you edit a page, fix
-  these in the paragraphs you touch; do not reword the rest of the page.
+  benefits. No em-dashes or en-dashes (write two sentences), no filler
+  ("Basically", "It is important to"), no sentence that describes the page
+  instead of the system ("This section covers...", "The table below
+  compares..."), and no heading repeated as the sentence under it. When you
+  edit a page, fix these in the paragraphs you touch; do not reword the rest
+  of the page.
 - **Lists.** Start every item with a capital letter. Items that are fragments
   take no full stop; items that are sentences all take one. Do not mix the two
   in one list.
@@ -239,6 +259,13 @@ on the final content.
    Accept the fixes, run the same hooks again, and tell the user which files
    changed. Never skip a hook (`SKIP=...`, `--no-verify`). If a hook cannot
    run, report it and stop.
+
+3. **Style.** Search the lines you wrote for what the style rules ban, and
+   rewrite each hit that is not code, a quoted prompt or interface text:
+
+   ```bash
+   git diff -U0 | grep -n -i -w -E "you|your|we|our|should|might|will|there (is|are)"
+   ```
 
 Then read the rendered page, or the Markdown, as the reader would: do the
 steps work in order, and is anything assumed that the page never says?

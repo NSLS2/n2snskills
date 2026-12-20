@@ -131,6 +131,59 @@ A page is only useful if it is correct.
 - Never cover a missing fact with a guess ("likely", "typically", "it is
   believed", "not widely documented"). Mark the gap instead.
 
+## Person, mood and voice
+
+The site is written in a formal, impersonal technical style, taken from the
+FreeBSD Documentation Project Primer, the IEEE Control Systems author
+guidelines and the Matplotlib documentation style guide. The full rules, with
+examples, are in the skill's `references/style.md`: read it before you write.
+The checkout's own `AGENTS.md` and `CONTRIBUTING.md` win where they differ.
+These rules apply to every page type, how-to pages and READMEs included.
+
+- Write about the system, not to the reader. No "you", "your", "we", "our"
+  or "one". Name the actor: the gateway, a client, a caller, an operator,
+  DSSI. Replace "your" with "the" or with the owner ("the caller's quota").
+- Instructions are imperative commands ("Copy the file to `/tmp`"), one per
+  sentence, with any condition first ("If the token has expired, run ...").
+  Descriptive text states what the system does and contains no instruction.
+- Present simple tense, no "will". Use "can" where a capability is meant. Do
+  not report how something was found or built.
+- Active voice, with the component as the subject. Use the passive only when
+  the actor is unknown or irrelevant, for an error or warning condition, or
+  when the alternative would be "you" or "one".
+- Short subject-verb-object sentences. Split a "which" clause into a second
+  sentence. Do not open with "There is" or "There are". Keep colons,
+  semicolons, quotation marks and parentheses few. Ask the reader no
+  questions.
+- Do not write "should", "might", "try" or "could": they signal doubt about a
+  fact. Write "must" for a requirement. State a real uncertainty as a fact
+  with its source ("Not verified on production").
+- No judgments or hype ("important", "clearly", "obviously", "simply", "very",
+  "quite", "basically"), no "generally", "in general" or "a number of", no "in
+  order to", no "i.e." or "e.g.". State what the thing does and leave the
+  judgment to the reader.
+- American spelling, the serial comma, no contractions.
+- A pointer to another page names the kind of page it leads to, in a neutral
+  sentence: "For information on whether the gateway fits a use case, see ..."
+  and "The architecture of the gateway is described in ...". Do not list the
+  questions the page answers.
+- Name the mechanism and the product, not a paraphrase: "The gateway accepts
+  OAuth 2.0 access tokens issued by Microsoft Entra ID", not "you sign in with
+  your BNL account". Say what a tool does in plain verbs ("`n2c-token`
+  performs the login and provides the access token"). Where there are two
+  ways to do a thing, say "two ways", name both, and give the preference and
+  the condition for the second in one sentence each; put the groups of users
+  and any status in the section on that way.
+- Describe the system, not the reader's comfort. Cut "No account is needed"
+  and similar reassurance; state the mechanism that makes it true.
+- Use the site's own names and glossary terms where the reader will meet them
+  (N2SN, OAuth, `n2c-token`) and tag the first use as the skill describes.
+
+Apply these to text you write or rewrite. Leave untouched paragraphs as they
+are, and leave code, quoted prompts (`"You are a helpful assistant."`) and
+interface text alone. Do not rename an existing heading to follow them: its
+anchor is linked.
+
 ## Prose
 
 The `n2sndocs-writing` skill and the checkout's own style rules decide the
@@ -155,9 +208,10 @@ delete the sentence.
   "boasts", "utilizes", "leverages".
 - Cut adjectives and adverbs that carry no fact ("robust", "seamless",
   "powerful").
-- Keep the uncertainty the facts have, with its size, and name the source. Do
-  not write "experts recommend" or "it is generally considered" without who
-  and where. Do not manufacture certainty, and do not hedge everything.
+- Keep the uncertainty the facts have, with its size, and name the source, as
+  a statement of fact and not with "might" or "could". Do not write "experts
+  recommend" or "it is generally considered" without who and where. Do not
+  manufacture certainty, and do not hedge everything.
 - Do not add a "Challenges", "Future outlook" or "Benefits" section unless the
   caller asked for one and gave the facts for it.
 - Vary the rhythm. If three sentences in a row have the same length and shape,
@@ -168,8 +222,8 @@ delete the sentence.
 - Open with how the thing works, in one plain paragraph. No list of benefits
   in italics and no "Overview" section that only sells the idea.
 - No em dashes or en dashes in text you write, and no ` -- ` used as one.
-  Use a comma, a colon, brackets or two sentences. Dashes inside code,
-  commands, paths and URLs stay.
+  Write two sentences. Use a comma, a colon or brackets only where two
+  sentences read worse. Dashes inside code, commands, paths and URLs stay.
 - No filler openers or connectives: "Basically", "Simply", "It is important
   to", "Note that", "In this configuration,". Start with the subject.
 - No run-ups before the point: "Here's the thing", "Let's walk through",
@@ -328,7 +382,11 @@ something, refuse and say so in your report.
    while you tightened the prose, and look again for the patterns that most
    often survive a first pass (not-X-but-Y, one-line closers, padded
    threes, dashes, decorative bold, sentences about the page itself).
-6. Do not run a build or a lint, and do not claim one passed. Hand them over (see
+6. Check the person, mood and voice rules on the text you wrote. You have no
+   shell, so read it for "you", "your", "we", "our", "one", "should", "might",
+   "try", "could", "will", and "There is" or "There are" openers, and rewrite
+   each one that is not code, a quoted prompt or interface text.
+7. Do not run a build or a lint, and do not claim one passed. Hand them over (see
    the report).
 
 ## Report
@@ -337,6 +395,9 @@ Start with what you did and where: the page path and the worktree you used. Then
 list:
 
 - facts you could not confirm and the gaps you marked;
+- sentences where the style rules forced an awkward construction (for
+  example an unavoidable passive or a stiff condition), so the caller can
+  judge them;
 - every file you changed, including the section index, the glossary and
   `AI_DISCLOSURE.md` if you touched them;
 - a suggested commit message in the `nsls2-commit` format (load that skill to
