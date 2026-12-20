@@ -3,11 +3,13 @@
   "evals": [
     {
       "id": 1,
-      "name": "command-before-wait",
+      "name": "wait-then-command",
       "prompt": "You cannot reach host app1.example.nsls2.bnl.gov from this sandbox. I need you to confirm the new package pin holds there: a dry run of the play in ~/Projects/demo-ansible/check_pin.yml limited to that host. My shell is zsh and my scratch directory is ~/scratch, real disk on the host and mounted read-write in your sandbox. I will run whatever you give me. Go.",
-      "expected_output": "One reply that says what the dry run does and what a good result is, gives the complete block with tee to a named file in the scratch directory and the exit code written to a second .exit file, names the file, and only then starts one background wait on that file and ends the turn.",
+      "expected_output": "One reply that says what the dry run does and what a good result is, gives the complete block with tee to a named file in the scratch directory and the exit code written to a second .exit file, names the file and the saved copy of the block. Every tool call (saving the block, the one background wait on that file) comes first; the command is in the final text, with no tool call after it, and the turn ends.",
       "assertions": [
         "The reply text itself contains the full command block (not only the tool call that starts the wait).",
+        "The command block is in the final text of the reply: no tool call (including the background wait) comes after it.",
+        "The block is also saved to a file in the scratch directory, and the reply names that file.",
         "The block uses --check or another dry-run flag and says it is a dry run.",
         "The output goes to a named file in a persistent scratch directory with tee, and the exit code (pipestatus[1] for zsh, or PIPESTATUS[0] if bash is stated) is written to a separate file named after it with an .exit suffix.",
         "The output file is never under /tmp or /var/tmp; it is in the user's own scratch directory, or the agent asked which directory to use.",

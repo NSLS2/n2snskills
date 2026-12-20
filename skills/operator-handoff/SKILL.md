@@ -7,9 +7,10 @@ description: >
   machine the sandbox cannot reach, a deployment, a what-if, an Ansible run,
   a test against a live service) and the agent needs the result before it can
   go on, or when about to say "I am waiting for ..." or "run this and tell me".
-  It puts the whole command in the reply before any wait, makes the output land
-  in a named file the agent can read, starts one background wait instead of
-  polling, and checks that the output really answers the question (a dry run
+  It starts one background wait instead of polling, then puts the whole
+  command in the final text of the reply (text written before a tool call can
+  be hidden from the user), makes the output land in a named file the agent
+  can read, and checks that the output really answers the question (a dry run
   or a filtered play can pass without testing anything). Use it even if the
   user only says "I will run it" or "let me know when it is done".
 ---
@@ -28,16 +29,31 @@ Put these in **one reply**, in this order. The user reads the last reply, so
 a command given three messages ago (or only inside a tool call) does not
 count, and a wait on a file nobody knows how to create looks like a hang.
 
-1. One line on what the command does and what a good result looks like
-   ("the install task shows `ok`, `failed=0`"). The user can then judge the
-   output at a glance.
-2. The **complete** block, ready to paste, with the output teed to a named
-   file and the exit code written to a second file (see "The block").
-3. The file name the agent will read.
-4. Only then start the wait (see "Waiting"), and end the turn.
+1. Make every tool call first: write the block to a file in the scratch
+   directory (`<scratch>/<name>.zsh`), then start the wait (see "Waiting").
+2. Then, as the **final text** of the reply, with no tool call after it:
+   - one line on what the command does and what a good result looks like
+     ("the install task shows `ok`, `failed=0`"), so the user can judge the
+     output at a glance;
+   - the **complete** block, ready to paste, with the output teed to a named
+     file and the exit code written to a second file (see "The block");
+   - the file name the agent will read, and the file the block is saved in.
+3. End the turn.
+
+**Why the command comes after the tool calls.** Text that an agent writes and
+then follows with a tool call in the same step may never reach the user: some
+model APIs return it as a hidden or encrypted block (for example one of type
+`narration`) instead of ordinary text, and the harness stores and shows it as
+empty reasoning. The agent sees its own text; the user sees only the tool call
+and asks, again and again, for a command the agent believes it gave. Text
+after the last tool call is the reply's answer and is shown. The saved
+`.zsh` file is the fallback when the text is lost anyway: name it, and check
+that it exists before saying so.
 
 If the command changes, or has to be run again, paste the whole block again
-with a new file name. Never say "run it again" and wait.
+with a new file name. Never say "run it again" and wait. If the user says they
+cannot see a command, do not just repeat it in front of another tool call:
+give it in a reply with no tool call after it.
 
 ## The block
 
@@ -100,7 +116,8 @@ fails quietly, and the agent waits for a file that will never appear.
 ## Waiting
 
 Never sleep or poll in the foreground: every check re-reads the whole session
-context. Start **one** background shell command and end the turn; the harness
+context. Start **one** background shell command, give the command in the final
+text (see "The reply that hands over a command") and end the turn; the harness
 reports when it finishes.
 
 ```bash
