@@ -3,6 +3,7 @@ tools-used:
   - OpenCode
 models-used:
   - claude-opus-5-5
+  - claude-sonnet-5
   - claude-sonnet-5-5
   - claude-sonnet-4-6
   - claude-opus-4-8
@@ -22,7 +23,7 @@ scope:
     The skills added up to 2026-09-24 (the git history records no AI attribution for them), the repository scope and design decisions, and the review and live validation of everything merged.
   ai-assisted: >
     Skills and tooling added since then, including the install and validation scripts, the lint setup and the code-safety skill. Each AI-assisted commit names its models in an `Assisted-by` trailer, and a person reviews it before merging.
-last-updated: 2026-12-10
+last-updated: 2026-12-20
 ---
 
 # AI Disclosure
