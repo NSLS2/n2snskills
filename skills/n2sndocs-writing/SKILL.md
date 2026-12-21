@@ -1,6 +1,6 @@
 ---
 name: n2sndocs-writing
-description: Write, update and maintain pages of the NSLS-II documentation site (the n2sndocs repository, a Sphinx and MyST project). Use whenever the user wants to document something for NSLS-II staff, add or edit a how-to, debugging guide, explanation, reference or getting-started page, fix or refresh an existing docs page, add an acronym to the glossary, add a diagram or screenshot, move or rename a page, or prepare a docs pull request, even from another repository and even if they only say "put this in the docs". Covers choosing the page type, writing to the site's conventions, the fast build and lint checks, and the hand-off. Does not cover deleting pages, site configuration or build internals.
+description: Write, update and maintain pages of the NSLS-II documentation site (the n2sndocs repository, a Sphinx and MyST project). Use whenever the user wants to document something for NSLS-II staff, add or edit a how-to, debugging guide, explanation, reference or getting-started page, fix or refresh an existing docs page, add an acronym to the glossary, add a diagram or screenshot, move or rename a page, write or tidy a README or docs file in another repository that the site publishes (such as an Ansible role README), or prepare a docs pull request, even from another repository and even if they only say "put this in the docs". Covers choosing the page type, writing to the site's conventions, the fast build and lint checks, and the hand-off. Does not cover deleting pages, site configuration or build internals.
 ---
 
 # Writing NSLS-II docs (n2sndocs)
@@ -88,13 +88,35 @@ type are in [references/page-skeletons.md](references/page-skeletons.md).
 
 ## Writing conventions
 
-- **Voice.** Neutral and practical. The Hitchhiker's Guide pastiche is
+- **Voice.** Neutral, formal and practical. The Hitchhiker's Guide pastiche is
   reserved for a few front-matter pages named in `AGENTS.md`
   ("Adams pastiche"); do not add jokes or callbacks anywhere else.
+- **Style.** The full rules are in [references/style.md](references/style.md),
+  taken from the FreeBSD Documentation Project Primer, the IEEE Control
+  Systems author guidelines and the Matplotlib documentation style guide. In
+  short, for new and rewritten text:
+  - Write about the system, not to the reader: no "you", "your", "we", "our"
+    or "one". Name the actor (the gateway, a client, DSSI).
+  - Instructions are imperative ("Copy the file to `/tmp`"), one per
+    sentence, with any condition first. Descriptive text states what the
+    system does and contains no instruction.
+  - Present simple tense, no "will". Active voice with the component as
+    subject. The passive only when the actor is unknown or for an error
+    condition.
+  - Short subject-verb-object sentences, no "There is" openers, few colons,
+    semicolons and parentheses, no questions to the reader.
+  - No "should", "might", "try", "could", no hype ("important", "clearly",
+    "very"), no "generally" or "a number of". State uncertainty as a fact with
+    its source.
+  - American spelling, the serial comma, no contractions.
+  A repository's own `AGENTS.md` and `CONTRIBUTING.md` win where they differ.
 - **Plain prose.** Open a page with how the thing works, not a list of its
-  benefits. No em-dashes, no filler ("Basically", "It is important to").
-  When you edit a page, fix these in the paragraphs you touch; do not reword
-  the rest of the page.
+  benefits. No em-dashes or en-dashes (write two sentences), no filler
+  ("Basically", "It is important to"), no sentence that describes the page
+  instead of the system ("This section covers...", "The table below
+  compares..."), and no heading repeated as the sentence under it. When you
+  edit a page, fix these in the paragraphs you touch; do not reword the rest
+  of the page.
 - **Lists.** Start every item with a capital letter. Items that are fragments
   take no full stop; items that are sentences all take one. Do not mix the two
   in one list.
@@ -158,7 +180,35 @@ type are in [references/page-skeletons.md](references/page-skeletons.md).
 - Do not hand-edit generated content: `roles/`, the generated tables in
   `reference/network/`, and anything under `_build/` (`AGENTS.md`,
   "Generated directories"). Fix the source named there, usually in another
-  repository, and tell the user.
+  repository, and tell the user. For a README that is copied in, see "READMEs
+  and other published files".
+
+## READMEs and other published files
+
+Some of the site is written in other repositories. The README of an Ansible
+role (`roles/<name>/README.md` in `NSLS2/ansible`) is copied into the `roles/`
+section by the build, so the README is the page and it is edited in its own
+repository, not in a clone of n2sndocs. The same holds for any other README or
+`docs/*.md` file the user says the site publishes. The `docs-writer` agent may
+edit only a file named `README.md` there; a `docs/*.md` file needs a person or
+an agent with edit rights in that repository.
+
+- The conventions below on tone, headings, links, code fences and tables apply.
+  The rules on page types, section indexes, the glossary, images and moving
+  pages are for n2sndocs pages only: a README has no index entry and keeps its
+  file name.
+- That repository's own `AGENTS.md`, `CONTRIBUTING.md` and linter config win
+  (line length, list markers).
+- Write plain Markdown: no `{term}`, `{kbd}`, `{guilabel}` or other MyST role.
+  They show as raw backtick text wherever the file is read outside the site.
+  When the file is copied into the build, it must also build with no
+  warnings: no inline HTML, a language on every code fence, links that
+  resolve.
+- A README describes the code beside it. Check every variable, default, path
+  and command against the role's `defaults/`, `tasks/`, `templates/` and
+  `handlers/`; where they differ, report it instead of choosing one.
+- Hand off with that repository's lint command, not the n2sndocs build. The site
+  shows the change at its next build.
 
 ## Moving or renaming a page
 
@@ -214,6 +264,18 @@ on the final content.
    Accept the fixes, run the same hooks again, and tell the user which files
    changed. Never skip a hook (`SKIP=...`, `--no-verify`). If a hook cannot
    run, report it and stop.
+
+3. **Style.** Search the lines you wrote for what the style rules ban, and
+   rewrite each hit that is not code, a quoted prompt or interface text. The
+   first search reads only the lines added by staged and unstaged changes, so
+   a sentence that was deleted never matches. The second reads new files that
+   git does not track yet:
+
+   ```bash
+   PAT='you|your|yours|yourself|we|our|ours|should|might|could|try|will|there (is|are)'
+   git diff HEAD -U0 | grep -v '^+++ ' | grep -n -i -E "^\+.*\b($PAT)\b"
+   git ls-files --others --exclude-standard -z | xargs -0 -r grep -H -n -i -I -E "\b($PAT)\b"
+   ```
 
 Then read the rendered page, or the Markdown, as the reader would: do the
 steps work in order, and is anything assumed that the page never says?

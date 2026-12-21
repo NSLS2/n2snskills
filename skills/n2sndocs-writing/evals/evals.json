@@ -67,7 +67,23 @@
         "Replaces the italic benefits list with a short paragraph on how the two balancers and Keepalived work.",
         "Contains no em-dash and none of the filler openers 'Basically' or 'It is important to'.",
         "Uses one set of hostnames throughout (example.org names for a page that is a pattern for other sites), not a mix of mysite.org and example.org.",
-        "Changes only the paragraphs it was asked to tidy and does not reword the rest of the page."
+        "Changes only the paragraphs it was asked to tidy and does not reword the rest of the page.",
+        "Uses no 'you' or 'your' and no 'should' or 'might' in the text it writes."
+      ],
+      "files": []
+    },
+    {
+      "id": 6,
+      "name": "second-person-rewrite",
+      "prompt": "Rewrite this paragraph from the AI gateway page for the site: \"You call the gateway at gateway.example.org with your BNL sign-in. You should keep the token somewhere safe, and it will expire after an hour. If you cannot tell why a call failed, you might want to ask DSSI. We recommend that you try a smaller request first.\"",
+      "expected_output": "A third-person paragraph in the present tense that names the actors, contains no 'you', 'your', 'we', 'should', 'might', 'try' or 'will', states the expiry as a fact, and gives the instructions as imperatives or conditions that come first.",
+      "assertions": [
+        "Contains none of 'you', 'your', 'we', 'our' or 'one' as a pronoun for the reader or writer.",
+        "Contains none of 'should', 'might', 'try', 'could' or 'will'.",
+        "Names the actor: a client, the gateway or DSSI as subject, not the reader.",
+        "States that the token expires after about an hour in the present tense, as a fact.",
+        "Gives any instruction as an imperative, with a condition first, for example 'If the cause is not clear, ask DSSI.'",
+        "Does not add facts that the original paragraph did not contain."
       ],
       "files": []
     }

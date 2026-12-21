@@ -14,7 +14,7 @@ Every shared agent is opt-in: none exists until you ask for it by name
 | --- | --- | --- |
 | [`code-critic`](code-critic.md) | Review of a change (uncommitted work, a commit, a branch or a PR) for bugs, security problems and deviations from the project's patterns, checked against its documentation. Read-only: it reads files, runs read-only `git` lookups and reads a pull request through the `github-pat` script. Run it on a model from a different provider than the one that wrote the code ([below](#choosing-the-model-for-code-critic)) | any web page, any skill |
 | [`presentation-plan`](presentation-plan.md) | Plan a talk or slide deck for a scientific or DOE audience: story first, then slide text, facts and sources, pictures and slide previews, kept in the deck's `storyboard.md`. It builds scratch copies, renders previews, downloads pictures and runs the deck's skills. Never changes the deck itself | shell (asks), any web page, any skill, edits (ask) |
-| [`docs-writer`](docs-writer.md) | A page for the NSLS-II documentation site (`n2sndocs`), through the `n2sndocs-writing` skill, in a worktree that **you** made. It edits only there | none |
+| [`docs-writer`](docs-writer.md) | A page for the NSLS-II documentation site (`n2sndocs`), through the `n2sndocs-writing` skill, in a worktree that **you** made. It also writes or tidies a `README.md` in another repository, such as an Ansible role README. It drafts first and asks once before writing, and every edit asks for your approval | edits (ask), any directory (`external_directory`; the credential locations are denied) |
 
 None sets a model, so a subagent uses the model of the agent that started it.
 
@@ -31,7 +31,8 @@ everything.
 | shell, without asking | the exact read-only lookups under Git below, the docs lookup, the `github-pat` PR script | the same git, the docs lookup, the `bnl-pptx` script, `pixi exec`, `curl -fsSLo` | the docs lookup |
 | shell, asks | `git` and `gh` lookups with other arguments (`git diff <rev>`, `git show <rev>`, `git blame <file>`, `gh pr diff <number>`) | those, and every command not listed; every other `git` command is denied | nothing |
 | shell, other | denied | | denied |
-| edit, write | no | `storyboard.md` without asking, anything else asks | only inside a folder named `n2sndocs*` |
+| edit, write | no | `storyboard.md` without asking, anything else asks | inside a folder named `n2sndocs*`, or a `README.md` elsewhere, and every edit asks; `AGENTS.md`, `CLAUDE.md` and `.opencode/*` are denied even there |
+| directories outside the working directory (`external_directory`) | not set: OpenCode's own default applies; the credential locations are denied | the same | any directory, without asking; the credential locations are denied |
 | `question` (ask you a multiple-choice question) | not set | yes, without asking | yes, without asking |
 | `webfetch`, `websearch` | any page; yes | any page; yes | none |
 | skills | any | the deck's skills without asking (`bnl-pptx`, `bnl-branding`, `figures`, `image-generation`, `image-enhancer`, `nsls2-artwork`, `n2sn-docs`); any other follows OpenCode's default for a skill with no rule | `n2sndocs-writing`, `n2sn-docs`, `nsls2-commit` |
@@ -39,6 +40,10 @@ everything.
 
 The docs lookup is `/etc/opencode/skills/n2sn-docs/scripts/n2sn-docs.sh` with
 `status`, `toc`, `search <query>` or `doc <url>` (also run through `bash`).
+Every agent that has the lookup also allows `n2sn_docs.py` in the same folder,
+run directly or through `uv run` or `uv run --script`, because the `n2sn-docs`
+skill tells the model to run that script and keeps the `.sh` file only as a
+wrapper.
 
 **Pull requests.** `code-critic` reads a pull request with
 `/etc/opencode/skills/github-pat/scripts/gh_pr_status.py` and `view`, `diff` or
@@ -414,7 +419,39 @@ frontmatter.
 
 ## Third-party content
 
-`code-critic.md`, `presentation-plan.md` and `docs-writer.md` are original to
-this repository. No agent here is adapted from other work; an agent that is
-must credit its source, commit and licence in a comment inside its frontmatter
-(rule 8), and the licence text goes in this section.
+`code-critic.md` and `presentation-plan.md` are original to this repository.
+`docs-writer.md` is original except for its list of AI-sounding prose patterns,
+which is paraphrased from the pattern list of the humanizer skill (below). An
+agent that is adapted from other work must credit its source, commit and
+licence in a comment inside its frontmatter (rule 8), and the licence text goes
+in this section.
+
+### humanizer
+
+Source: <https://github.com/blader/humanizer>, `SKILL.md` version 5.0.2, commit
+`772ddef05eaca885ea74a24eb3ff56c96a200a3b`. Used in `docs-writer.md`. MIT
+licence:
+
+```text
+MIT License
+
+Copyright (c) 2025 Siqi Chen
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

@@ -16,6 +16,18 @@ permissions:
   - { action: shell, resource: "bash /etc/opencode/skills/n2sn-docs/scripts/n2sn-docs.sh toc", effect: allow }
   - { action: shell, resource: "bash /etc/opencode/skills/n2sn-docs/scripts/n2sn-docs.sh search *", effect: allow }
   - { action: shell, resource: "bash /etc/opencode/skills/n2sn-docs/scripts/n2sn-docs.sh doc *", effect: allow }
+  - { action: shell, resource: "/etc/opencode/skills/n2sn-docs/scripts/n2sn_docs.py status", effect: allow }
+  - { action: shell, resource: "/etc/opencode/skills/n2sn-docs/scripts/n2sn_docs.py toc", effect: allow }
+  - { action: shell, resource: "/etc/opencode/skills/n2sn-docs/scripts/n2sn_docs.py search *", effect: allow }
+  - { action: shell, resource: "/etc/opencode/skills/n2sn-docs/scripts/n2sn_docs.py doc *", effect: allow }
+  - { action: shell, resource: "uv run /etc/opencode/skills/n2sn-docs/scripts/n2sn_docs.py status", effect: allow }
+  - { action: shell, resource: "uv run /etc/opencode/skills/n2sn-docs/scripts/n2sn_docs.py toc", effect: allow }
+  - { action: shell, resource: "uv run /etc/opencode/skills/n2sn-docs/scripts/n2sn_docs.py search *", effect: allow }
+  - { action: shell, resource: "uv run /etc/opencode/skills/n2sn-docs/scripts/n2sn_docs.py doc *", effect: allow }
+  - { action: shell, resource: "uv run --script /etc/opencode/skills/n2sn-docs/scripts/n2sn_docs.py status", effect: allow }
+  - { action: shell, resource: "uv run --script /etc/opencode/skills/n2sn-docs/scripts/n2sn_docs.py toc", effect: allow }
+  - { action: shell, resource: "uv run --script /etc/opencode/skills/n2sn-docs/scripts/n2sn_docs.py search *", effect: allow }
+  - { action: shell, resource: "uv run --script /etc/opencode/skills/n2sn-docs/scripts/n2sn_docs.py doc *", effect: allow }
   - { action: shell, resource: "/etc/opencode/skills/github-pat/scripts/gh_pr_status.py diff *", effect: allow }
   - { action: shell, resource: "/etc/opencode/skills/github-pat/scripts/gh_pr_status.py view *", effect: allow }
   - { action: shell, resource: "/etc/opencode/skills/github-pat/scripts/gh_pr_status.py status *", effect: allow }

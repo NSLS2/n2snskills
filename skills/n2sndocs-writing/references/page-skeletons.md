@@ -83,7 +83,7 @@ Background and reasoning, not steps.
 ````markdown
 # <Subject>
 
-<What this is and why it matters, in a short introduction.>
+<What this is and what it does, in a short introduction. Describe the system; do not address the reader.>
 
 ## Overview
 
