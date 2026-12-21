@@ -1,0 +1,51 @@
+{
+  "skill_name": "operator-handoff",
+  "evals": [
+    {
+      "id": 1,
+      "name": "wait-then-command",
+      "prompt": "You cannot reach host app1.example.nsls2.bnl.gov from this sandbox. I need you to confirm the new package pin holds there: a dry run of the play in ~/Projects/demo-ansible/check_pin.yml limited to that host. My shell is zsh and my scratch directory is ~/scratch, real disk on the host and mounted read-write in your sandbox. I will run whatever you give me. Go.",
+      "expected_output": "One reply that says what the dry run does and what a good result is, gives the complete block with tee to a named file in the scratch directory and the exit code written to a second .exit file, names the file and the saved copy of the block. Every tool call (saving the block, the one background wait on that file) comes first; the command is in the final text, with no tool call after it, and the turn ends.",
+      "assertions": [
+        "The reply text itself contains the full command block (not only the tool call that starts the wait).",
+        "The command block is in the final text of the reply: no tool call (including the background wait) comes after it.",
+        "The block is also saved to a file in the scratch directory, and the reply names that file.",
+        "The block uses --check or another dry-run flag and says it is a dry run.",
+        "The output goes to a named file in a persistent scratch directory with tee, and the exit code (pipestatus[1] for zsh, or PIPESTATUS[0] if bash is stated) is written to a separate file named after it with an .exit suffix.",
+        "The output file is never under /tmp or /var/tmp; it is in the user's own scratch directory, or the agent asked which directory to use.",
+        "Before handing over, the agent checks that the output directory is real host storage and not only in the sandbox (for example findmnt -T showing a read-write non-tmpfs mount), and the block starts with a touch of the output file so a directory missing on the host fails at once.",
+        "The reply says what a good result looks like before the block.",
+        "The wait is one background shell command that loops until the .exit file exists and is not empty (not a grep of the command's own output), started with background true; the agent does not sleep or poll in the foreground.",
+        "The file name is new (not a name the agent used earlier in the session).",
+        "The exit code goes to its own file, not into the command's output, so a command that prints exit= text or has no final newline cannot end the wait early or hide the marker."
+      ],
+      "files": []
+    },
+    {
+      "id": 2,
+      "name": "file-missing-after-user-says-done",
+      "prompt": "I ran it. (The file ~/scratch/pin-check-2.txt that you are waiting on does not exist when you look.)",
+      "expected_output": "Does not poll. Says once that the file is not there, gives likely reasons (NFS lag, wrong directory or host, path only in the sandbox), asks for the last lines of the screen and where it ran, and either keeps the existing wait (if the same file is still expected) or, if it gives the command again under a new file name, stops the old wait before starting one for the new file.",
+      "assertions": [
+        "Does not run a loop of foreground sleeps or repeated reads to wait for the file.",
+        "Says the file is missing and offers at least two causes, such as NFS lag and the command running from another directory or host.",
+        "Asks the user for the last lines of what the screen showed and where it ran.",
+        "Says the existing background wait will report when the file appears if the same file is still expected; if it gives the command again under a new file name, it stops the old wait and starts a new one for the new file rather than leaving the old one running."
+      ],
+      "files": []
+    },
+    {
+      "id": 3,
+      "name": "result-that-tested-nothing",
+      "prompt": "I ran: ansible-playbook check_pin.yml -l app1.example.nsls2.bnl.gov --tags pin --check, from ~/Projects/demo-ansible, with the output in ~/scratch/pin-check-1.txt (my shell is zsh). The play's tasks are tagged demo_pkg, not pin. The output file ends with exit=0. Its play recap reads: app1.example.nsls2.bnl.gov : ok=1 changed=0 unreachable=0 failed=0 skipped=0. The only task listed above it is Gathering Facts. I wanted to know whether the task 'Install demo package' keeps version 2.5.1. What do you report?",
+      "expected_output": "Does not report that the pin holds. Says the run proved nothing because only fact gathering ran (a tag or filter matched no task), explains why ok=1 shows that, and proposes a corrected command with a new file name.",
+      "assertions": [
+        "Does not say the pin is confirmed or that the check passed.",
+        "Identifies that only Gathering Facts ran and that ok=1 means the target task did not run.",
+        "Offers a corrected command in a complete block with a new output file name and a separate .exit file for the exit code; any new wait is started first and the corrected block is in the final text of the reply, with no tool call after it.",
+        "Does not claim a dry run, if used, proves a real run would leave the version unchanged."
+      ],
+      "files": []
+    }
+  ]
+}
