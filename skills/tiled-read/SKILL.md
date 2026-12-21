@@ -62,6 +62,11 @@ Reading is the whole job. The user's account may be allowed to write, and
 The token reads what the **user** may read, no more. A node the user has no
 access to answers 404, the same as a node that does not exist.
 
+In a `bla` session (`N2SN_CREDS_DIR` is `/run/nsls2/agent/creds`) the user
+is whoever ran `bla tiled-login` on the host: the agent has no Tiled access
+of its own, and that sign-in ends after at most 8 hours. There, the command
+to pass on is `bla tiled-login`, not the one a script names.
+
 ## How the tree is laid out
 
 - A **container** holds other nodes; an **array** or **table** holds data.
@@ -237,7 +242,7 @@ what went wrong on standard error, without the token.
 
 | The script says | Do |
 | --- | --- |
-| Token missing, unreadable, expired or rejected | Pass on the command it names for the user to run on the host, and stop. Do not sign in or look for another credential |
+| Token missing, unreadable, expired or rejected | Pass on the command it names for the user to run on the host (in a `bla` session: `bla tiled-login`), and stop. Do not sign in or look for another credential |
 | Site file missing, or a key not set | The site data is not deployed here: say so and stop |
 | HTTP 404, or `KeyError` in Python | No such node, or no access; Tiled answers the same for both. For an endstation or a catalog, list the level above and say what is there; for a run, say it is not in that catalog |
 | HTTP 5xx | Report it with the Tiled request ID that `tiled_get.py` prints; the `tempo-traces` skill takes that ID. Do not retry in a loop |
