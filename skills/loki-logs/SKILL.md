@@ -1,6 +1,6 @@
 ---
 name: loki-logs
-description: Safely query NSLS-II Loki logs through a fixed, read-only API. Use when investigating NSLS-II application logs, discovering log labels, or running LogQL queries, and for EPICS caPutLog records (who changed a PV, from which client host or IOC, old and new values, audit of PV writes). Also reads four scoped endpoints with `--target putlog` (only the EPICS put logs, role PutLog.Read), `--target bluesky` (only the nslsii bluesky JSON logs, role BlueskyLogs.Read) and `--target tiled` (only the Tiled server's JSON logs, role TiledLogs.Read) and `--target agents` (only the audit record of coding agent sessions, role AgentAudit.Read), for users who do not hold Logs.Read. The `bluesky` commands answer what runs a beamline workstation made, whether one failed or was aborted, and which bluesky errors or tracebacks were logged.
+description: Safely query NSLS-II Loki logs through a fixed, read-only API. Use when investigating NSLS-II application logs, discovering log labels, or running LogQL queries, for EPICS caPutLog records (who changed a PV, from which client host or IOC, old and new values, audit of PV writes), and for EPICS IOC console logs (what an IOC printed, procServ output, IOC errors, crashes and restarts). Also reads five scoped endpoints with `--target putlog` (only the EPICS put logs, role PutLog.Read), `--target bluesky` (only the nslsii bluesky JSON logs, role BlueskyLogs.Read), `--target tiled` (only the Tiled server's JSON logs, role TiledLogs.Read), `--target agents` (only the audit record of coding agent sessions, role AgentAudit.Read) and `--target ioclogs` (only the IOC console logs, role IocLogs.Read), for users who do not hold Logs.Read. The `bluesky` commands answer what runs a beamline workstation made, whether one failed or was aborted, and which bluesky errors or tracebacks were logged.
 ---
 
 # Loki Logs
@@ -22,8 +22,8 @@ skills/loki-logs/scripts/loki.py find '{service="bluesky"}' now-3d now --window 
 ```
 
 Run `loki.py --help` for its fixed command set (an optional leading
-`--target main|putlog|bluesky|tiled|agents` selects the endpoint; see Which endpoint
-below):
+`--target main|putlog|bluesky|tiled|agents|ioclogs` selects the endpoint; see
+Which endpoint below):
 `query`, `range`, `labels`, `values`, `series`, `stats`, `volume`,
 `volume-range`, `fields`, `field-values`, `patterns`, `follow`, `tail`, `find`
 and `bluesky`. Inputs are URL encoded. The helper can only GET its fixed Loki
@@ -67,6 +67,7 @@ Pick the endpoint with a leading `--target` (default `main`):
 | `bluesky` | Only the nslsii bluesky JSON-lines logs (Python log records and document summaries) | `LOKI_BLUESKY_URL`, `LOKI_BLUESKY_ROLE` |
 | `tiled` | Only the JSON log records that the Tiled servers send to Loki themselves (see Tiled logs below) | `LOKI_TILED_URL`, `LOKI_TILED_ROLE` |
 | `agents` | Only the audit record of coding agent sessions (Claude Code, Codex, OpenCode): what they did, not what was said (see Agent sessions below) | `LOKI_AGENTS_URL`, `LOKI_AGENTS_ROLE` |
+| `ioclogs` | Only the EPICS IOC console logs that procServ writes on the IOC hosts (see IOC console logs below) | `LOKI_IOCLOGS_URL`, `LOKI_IOCLOGS_ROLE` |
 
 The URLs, tenants and role names are deployment facts. They are in the
 Observability section of `../_site/nsls2.md` and, for the scripts, in the keys
@@ -89,7 +90,8 @@ deployed here; do not guess a host.
   logged: check `main` too, if the user has the main role. `tiled` holds only
   what a Tiled server's own log handler sends, from the date each deployment
   turned it on (see the site file); everything a Tiled container writes to its
-  output is in `main`.
+  output is in `main`. `ioclogs` only has entries from the date Alloy began
+  shipping the IOC console logs (see the site file); nothing older was loaded.
 - `labels`, `values` and `series` on a scoped target list only that tenant's
   labels, so they are a safe first look.
 
@@ -182,8 +184,9 @@ token file on every call, so an inherited `LOKI_ADDR` can never send the bearer
 token to a different Loki deployment, and it drops the other `LOKI_*` settings
 that carry credentials or redirect requests (`env -u`). The address and token
 location come from the site file (`LOKI_URL`, or `LOKI_PUTLOG_URL`,
-`LOKI_BLUESKY_URL`, `LOKI_TILED_URL` or `LOKI_AGENTS_URL` with a leading
-`--target putlog|bluesky|tiled|agents`, and `OBS_TOKEN_SUBPATH` in
+`LOKI_BLUESKY_URL`, `LOKI_TILED_URL`, `LOKI_AGENTS_URL` or `LOKI_IOCLOGS_URL`
+with a leading `--target putlog|bluesky|tiled|agents|ioclogs`, and
+`OBS_TOKEN_SUBPATH` in
 `../_site/nsls2.env`); the script reads them as data and refuses anything that
 is not a host under the site's domain. Run it by its path (it needs no
 particular directory) and pass the usual `logcli` arguments after it:
@@ -298,6 +301,23 @@ not guess a selector.
   that were set up to send telemetry appear here. For who started a session
   and which services it looked up, use the launcher audit and sandbox network
   log streams of the main tenant (selectors in the site file).
+
+## IOC console logs (what an IOC printed)
+
+`--target ioclogs` reads the tenant that holds only the EPICS IOC console
+output that procServ writes to log files on the IOC hosts: start-up messages,
+`iocInit`, driver and record errors, and what was printed before a crash or a
+restart. The stream labels (which one names the IOC), which hosts send and
+since when are deployment facts in the site file (`../_site/nsls2.md`); read
+them first and do not guess a selector.
+
+- Find the IOC before reading lines: `values` on the label that names the IOC,
+  or `find` with the IOC's selector to see when it logged.
+- For who changed a PV, use the put logs (EPICS caPutLog below), not the
+  console log.
+- An empty result is not proof that an IOC printed nothing: only IOCs run
+  under procServ on hosts set up to ship their logs appear here, and only from
+  the date shipping started.
 
 ## Plots
 

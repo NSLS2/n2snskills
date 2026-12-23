@@ -52,6 +52,7 @@ TARGETS = {
     "bluesky": ("LOKI_BLUESKY_URL", "LOKI_BLUESKY_ROLE"),
     "tiled": ("LOKI_TILED_URL", "LOKI_TILED_ROLE"),
     "agents": ("LOKI_AGENTS_URL", "LOKI_AGENTS_ROLE"),
+    "ioclogs": ("LOKI_IOCLOGS_URL", "LOKI_IOCLOGS_ROLE"),
 }
 
 # The only API paths this script requests. `{}` is a label or field name.
@@ -947,8 +948,9 @@ Commands that read live data:
   follow QUERY [DURATION_SECONDS] [INTERVAL_SECONDS] [LAG_SECONDS]
   tail SELECTOR                                Loki's WebSocket tail; runs until stopped
 
---target putlog, bluesky, tiled or agents reads the put log, bluesky, Tiled or coding agent session tenant (default:
-main, all streams). It goes before the command. The bluesky commands always read the bluesky tenant.
+--target putlog, bluesky, tiled, agents or ioclogs reads the put log, bluesky, Tiled, coding agent session or IOC
+console log tenant (default: main, all streams). It goes before the command. The bluesky commands always read the
+bluesky tenant.
 
 An integer time is read as NANOseconds (Loki's rule); in seconds it is a 1970 date and returns nothing. Every
 command prints JSON and exits non-zero on an error response. `follow` polls query_range (never Loki's WebSocket

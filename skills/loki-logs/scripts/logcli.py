@@ -6,7 +6,7 @@
 """Run `logcli` against the NSLS-II Loki: the address and the token file come from the site file, so the command
 line holds neither.
 
-Usage: logcli.py [--target main|putlog|bluesky|tiled|agents] LOGCLI_ARGUMENTS...
+Usage: logcli.py [--target main|putlog|bluesky|tiled|agents|ioclogs] LOGCLI_ARGUMENTS...
 
 Every LOKI_* setting that carries credentials or redirects requests is dropped from the environment, and
 --addr and --bearer-token-file are always set, so an inherited LOKI_ADDR cannot receive the token.
@@ -27,6 +27,7 @@ URL_KEYS = {
     "bluesky": "LOKI_BLUESKY_URL",
     "tiled": "LOKI_TILED_URL",
     "agents": "LOKI_AGENTS_URL",
+    "ioclogs": "LOKI_IOCLOGS_URL",
 }
 DROPPED = (
     "LOKI_BEARER_TOKEN",
@@ -45,7 +46,8 @@ def main(argv: list[str]) -> int:
         target, argv = (argv[1] if len(argv) > 1 else ""), argv[2:]
     if target not in URL_KEYS:
         print(
-            "--target must be main, putlog, bluesky, tiled or agents", file=sys.stderr
+            "--target must be main, putlog, bluesky, tiled, agents or ioclogs",
+            file=sys.stderr,
         )
         return 2
     try:

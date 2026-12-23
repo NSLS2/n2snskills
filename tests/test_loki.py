@@ -55,6 +55,8 @@ LOKI_TILED_URL=https://loki-tiled.example.nsls2.bnl.gov
 LOKI_TILED_ROLE=TiledLogs.Read
 LOKI_AGENTS_URL=https://loki-agents.example.nsls2.bnl.gov
 LOKI_AGENTS_ROLE=AgentAudit.Read
+LOKI_IOCLOGS_URL=https://loki-ioclogs.example.nsls2.bnl.gov
+LOKI_IOCLOGS_ROLE=IocLogs.Read
 OBS_TOKEN_SUBPATH=observability/token
 OBS_TOKEN_HELPER=token-helper.sh
 OBS_SCOPE=access_as_user
@@ -221,6 +223,12 @@ class Targets(Base):
         self.assertEqual(call.host, "loki-agents.example.nsls2.bnl.gov")
         self.assertEqual(call.path, "/loki/api/v1/labels")
 
+    def test_ioclogs_target_uses_the_ioclogs_endpoint(self):
+        self.json("--target", "ioclogs", "values", "host")
+        (call,) = self.fake.calls
+        self.assertEqual(call.host, "loki-ioclogs.example.nsls2.bnl.gov")
+        self.assertEqual(call.path, "/loki/api/v1/label/host/values")
+
     def test_a_403_names_the_role_of_the_target(self):
         fake = Fake(lambda call: (403, "{}"))
         for target, role in (
@@ -229,6 +237,7 @@ class Targets(Base):
             ("bluesky", "BlueskyLogs.Read"),
             ("tiled", "TiledLogs.Read"),
             ("agents", "AgentAudit.Read"),
+            ("ioclogs", "IocLogs.Read"),
         ):
             with self.subTest(target=target):
                 code, _, err = self.cli("--target", target, "labels", fake=fake)
@@ -249,7 +258,7 @@ class Targets(Base):
         self.site_file.unlink()
         code, out, _ = self.cli("--help")
         self.assertEqual(code, 0)
-        self.assertIn("--target main|putlog|bluesky|tiled|agents", out)
+        self.assertIn("--target main|putlog|bluesky|tiled|agents|ioclogs", out)
 
     def test_no_command_prints_usage_and_exits_zero(self):
         code, out, _ = self.cli()
@@ -1356,6 +1365,7 @@ class Tail(Base):
             ("bluesky", "loki-bluesky"),
             ("tiled", "loki-tiled"),
             ("agents", "loki-agents"),
+            ("ioclogs", "loki-ioclogs"),
         ):
             with self.subTest(target=target):
                 where = self.endpoint(target)
@@ -1428,7 +1438,9 @@ class Wrappers(unittest.TestCase):
     def test_loki_sh_runs_loki_py(self):
         result = self.run_script("loki.sh", "--help")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("--target main|putlog|bluesky|tiled|agents", result.stdout)
+        self.assertIn(
+            "--target main|putlog|bluesky|tiled|agents|ioclogs", result.stdout
+        )
 
     def test_loki_tail_py_runs_the_tail_command(self):
         result = self.run_script("loki-tail.py", "--target", "putlog", "--help")
