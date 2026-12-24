@@ -5,7 +5,7 @@
 # ///
 """Fetch a GitHub remote into its remote-tracking refs with the read-only token.
 
-Usage: agent_fetch.py REPO_PATH REMOTE
+Usage: agent_fetch.py [--ff] REPO_PATH REMOTE
 
 Brings refs/remotes/REMOTE/* up to date from the GitHub repository that REMOTE
 fetches from, over HTTPS with the read-only GitHub App token file (the sandbox
@@ -38,8 +38,15 @@ refused remote URL nor a refused setting's name is printed, and URLs with
 credentials in git's messages are redacted.
 
 Exit 0 fetched, 1 the fetch failed, 2 refused before the network fetch (only
-local git commands ran). When the repository and remote exist, the last line is
+local git commands ran), 3 fetched but --ff could not fast-forward. When the repository and remote exist, the last line is
 a plain fetch for the user to run on the host.
+
+With --ff, after a successful fetch the checked-out branch is fast-forwarded to
+REMOTE/<that branch> with `git merge --ff-only` (hooks off, no network). It
+never creates a merge commit, rebases or discards changes: if the branch has
+commits of its own, has diverged, is detached, has no such remote branch, or the
+merge would overwrite local changes, nothing changes and exit 3 prints the
+plain command for the user.
 
 agent_fetch.py --git-credential-helper OPERATION is the credential helper
 itself; git runs it.
@@ -202,7 +209,40 @@ def refs(repo: Path, remote: str) -> set[str]:
     return set(out.stdout.splitlines())
 
 
-def fetch(repo_path: str, remote: str) -> int:
+def fast_forward(repo: Path, remote: str) -> int:
+    branch = git(repo, "symbolic-ref", "--short", "-q", "HEAD").stdout.strip()
+    target = f"{remote}/{branch}"
+    if (
+        not branch
+        or git(repo, "rev-parse", "--verify", "-q", f"refs/remotes/{target}").returncode
+    ):
+        print(
+            f"not fast-forwarded: no checked-out branch with a {remote} counterpart",
+            file=sys.stderr,
+        )
+        return 3
+    res = git(
+        repo,
+        "-c",
+        "core.hooksPath=/dev/null",
+        "merge",
+        "--ff-only",
+        "--no-stat",
+        f"refs/remotes/{target}",
+    )
+    sys.stdout.write(res.stdout)
+    sys.stderr.write(res.stderr)
+    if res.returncode:
+        print(
+            f"not fast-forwarded: {branch} cannot move to {target} without a merge or losing changes. "
+            f"Ask the user to run on the host:\n  git -C {shlex.quote(str(repo))} merge {shlex.quote(target)}",
+            file=sys.stderr,
+        )
+        return 3
+    return 0
+
+
+def fetch(repo_path: str, remote: str, ff: bool = False) -> int:
     repo = Path(repo_path).expanduser()
     if not REMOTE_NAME.match(remote):
         print(f"error: {remote!r} is not a remote name; refused.", file=sys.stderr)
@@ -290,16 +330,18 @@ def fetch(repo_path: str, remote: str) -> int:
             f"note: {remote} pushes to {', '.join(sorted(push))}, not {slug}: these refs describe {slug} and say "
             "nothing about what was pushed"
         )
-    return 0
+    return fast_forward(repo, remote) if ff else 0
 
 
 def main(argv: list[str]) -> int:
     if len(argv) == 2 and argv[0] == HELPER_FLAG:
         return credential(argv[1])
-    if len(argv) != 2 or argv[0].startswith("-"):
+    ff = argv[:1] == ["--ff"]
+    args = argv[ff:]
+    if len(args) != 2 or args[0].startswith("-"):
         print(__doc__.split("\n\n")[1], file=sys.stderr)
         return 2
-    return fetch(argv[0], argv[1])
+    return fetch(args[0], args[1], ff)
 
 
 if __name__ == "__main__":
