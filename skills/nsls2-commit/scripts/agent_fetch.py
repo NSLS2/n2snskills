@@ -48,7 +48,11 @@ files included: if the branch has commits of its own, has diverged, is
 detached, has no such remote branch, the clone's own git config has any
 setting outside a short list of harmless ones (core.filemode, remote and branch
 settings, user.*; so no filter, driver, gpg, pager or hook setting), or the
-merge would overwrite local files, nothing changes and exit 3
+merge would overwrite local files. In a Git LFS clone (lfs.repositoryformatversion in its own config) the merge
+gets the standard LFS filter on its command line with the download switched
+off, so LFS files that change become pointer files and the user runs
+`git lfs pull`. The merge runs without the credentials directory, the runtime
+directory or a proxy, nothing changes and exit 3
 prints the plain command for the user.
 
 agent_fetch.py --git-credential-helper OPERATION is the credential helper
@@ -97,6 +101,7 @@ FF_ALLOWED = re.compile(
     r"|remote\..+\.(?:url|pushurl|fetch|gh-resolved)"
     r"|branch\..+\.(?:remote|merge|rebase|description|vscode-merge-base|github-pr-base-branch|github-pr-owner-number)"
     r"|submodule\..+\.(?:active|url)"
+    r"|lfs\.repositoryformatversion"
     r"|user\.(?:name|email|signingkey)"
     r"|commit\.gpgsign)$",
     re.IGNORECASE,
@@ -169,13 +174,13 @@ def child_env() -> dict[str, str]:
     return env
 
 
-def git(repo: Path, *args: str) -> subprocess.CompletedProcess:
+def git(repo: Path, *args: str, env=None) -> subprocess.CompletedProcess:
     return subprocess.run(
         ["git", "-C", str(repo), *args],
         capture_output=True,
         text=True,
         check=False,
-        env=child_env(),
+        env=env or child_env(),
     )
 
 
@@ -223,6 +228,33 @@ def refs(repo: Path, remote: str) -> set[str]:
     return set(out.stdout.splitlines())
 
 
+# Git LFS as `git lfs install` defines it. The clone's own config does not carry it (it is in the user's global
+# config, which the child does not read), so the merge gets it here, with the download switched off.
+LFS_FILTER = (
+    "filter.lfs.process=git-lfs filter-process",
+    "filter.lfs.smudge=git-lfs smudge -- %f",
+    "filter.lfs.clean=git-lfs clean -- %f",
+    "filter.lfs.required=true",
+)
+
+
+def merge_env(lfs: bool) -> dict[str, str]:
+    """The merge needs no credential and no proxy: the credentials directory and the runtime directory stay out
+    of it. In a Git LFS clone the LFS files that change become pointer files instead of being downloaded."""
+    env = child_env()
+    for name in (
+        "N2SN_CREDS_DIR",
+        "XDG_RUNTIME_DIR",
+        *PROXY_VARS,
+        "NO_PROXY",
+        "no_proxy",
+    ):
+        env.pop(name, None)
+    if lfs:
+        env["GIT_LFS_SKIP_SMUDGE"] = "1"
+    return env
+
+
 def fast_forward(repo: Path, remote: str) -> int:
     head = git(repo, "symbolic-ref", "-q", "HEAD").stdout.strip()
     branch = head.removeprefix("refs/heads/") if head.startswith("refs/heads/") else ""
@@ -255,10 +287,12 @@ def fast_forward(repo: Path, remote: str) -> int:
             file=sys.stderr,
         )
         return 3
+    lfs = any(k.lower() == "lfs.repositoryformatversion" for k in local.stdout.split())
     res = None
     if git(repo, "merge-base", "--is-ancestor", "HEAD", ref).returncode == 0:
         res = git(
             repo,
+            *(arg for f in LFS_FILTER * lfs for arg in ("-c", f)),
             "-c",
             "core.hooksPath=/dev/null",
             "-c",
@@ -275,6 +309,7 @@ def fast_forward(repo: Path, remote: str) -> int:
             "--no-verify-signatures",
             "--no-stat",
             ref,
+            env=merge_env(lfs),
         )
         sys.stdout.write(redact(res.stdout))
         sys.stderr.write(redact(res.stderr))
@@ -284,6 +319,11 @@ def fast_forward(repo: Path, remote: str) -> int:
             file=sys.stderr,
         )
         return 3
+    if lfs:
+        print(
+            "note: Git LFS files that changed are pointer files now; run `git lfs pull` on the host to download them",
+            file=sys.stderr,
+        )
     return 0
 
 

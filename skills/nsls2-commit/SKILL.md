@@ -154,10 +154,16 @@ the plain `git merge` command for the user, which names the full
 detached, has no `<remote>` counterpart, or the clone's own git config has
 any setting outside a short list of harmless ones (`core.filemode` and similar,
 `remote.*` and `branch.*` settings, `user.*`). Git can run a program named in
-many settings (filters such as Git LFS, merge drivers, `gpg.program`, a pager,
-fsmonitor, hooks, maintenance), with the credentials directory in its
-environment, so a clone with any of them gets the plain command for the user
-instead of a list of settings to block one by one. Hooks, fsmonitor, automatic
+many settings (filters, merge drivers, `gpg.program`, a pager, fsmonitor,
+hooks, maintenance), so a clone with any of them gets the plain command for
+the user instead of a list of settings to block one by one. The merge itself
+runs without the credentials directory, the runtime directory or a proxy.
+
+**Git LFS clones are accepted** (the clone's own config has
+`lfs.repositoryformatversion`): the merge defines the standard LFS filter on its
+command line and sets `GIT_LFS_SKIP_SMUDGE=1`, so it never downloads. LFS files
+that the merge changes are **pointer files** afterwards; say so and give the
+user `git -C <repo-path> lfs pull` to run on the host. Hooks, fsmonitor, automatic
 maintenance and signature verification are also switched off on the command
 line, so the merge does not rely on the list alone.
 

@@ -486,6 +486,7 @@ class FastForward(Base):
     def clone(self):
         """A clone on branch work whose upstream/work is one commit ahead (set by hand, no network)."""
         r = self.d / "repo"
+        shutil.rmtree(r, ignore_errors=True)
         REAL_RUN(["git", "init", "-q", "-b", "work", str(r)], check=True)
         self.git(r, "commit", "-q", "--allow-empty", "-m", "one")
         self.git(r, "update-ref", "refs/remotes/upstream/work", "HEAD")
@@ -531,6 +532,184 @@ class FastForward(Base):
         self.assertEqual(
             self.git(r, "rev-parse", "HEAD"), self.git(r, "rev-parse", "upstream/work")
         )
+
+    def test_any_setting_outside_the_harmless_list_sends_the_merge_to_the_user(self):
+        for key, value in [
+            ("filter.lfs.clean", "cat"),
+            ("filter.lfs.process", "cat"),
+            ("filter.lfs.smudge", "cat"),
+            ("merge.verifySignatures", "true"),
+            ("gpg.program", "true"),
+            ("branch.work.mergeOptions", "--squash"),
+            ("merge.autostash", "true"),
+            ("merge.x.driver", "true"),
+            ("core.fsmonitor", "true"),
+            ("core.hooksPath", "/tmp"),
+            ("core.pager", "true"),
+            ("core.attributesFile", "/tmp/a"),
+            ("maintenance.prefetch.enabled", "true"),
+            ("diff.external", "true"),
+            ("include.path", "/tmp/x"),
+            ("lfs.url", "https://example.org/lfs"),
+            ("url.https://x/.insteadOf", "y"),
+        ]:
+            with self.subTest(key=key):
+                r = self.clone()
+                self.git(r, "config", key, value)
+                head = self.git(r, "rev-parse", "HEAD")
+                rc, err = self.ff(r)
+                self.assertEqual(rc, 3)
+                self.assertIn("merge refs/remotes/upstream/work", err)
+                self.assertEqual(self.git(r, "rev-parse", "HEAD"), head)
+
+    def test_a_filter_program_never_runs(self):
+        r = self.clone()
+        marker = self.d / "filter-ran"
+        self.git(r, "config", "filter.lfs.smudge", f"touch {marker}; cat")
+        self.assertEqual(self.ff(r)[0], 3)
+        self.assertFalse(marker.exists())
+
+    def test_the_usual_clone_settings_are_accepted(self):
+        r = self.clone()
+        for key, value in [
+            ("core.filemode", "true"),
+            ("core.bare", "false"),
+            ("remote.upstream.url", "git@github.com:NSLS2/demo.git"),
+            ("remote.upstream.fetch", "+refs/heads/*:refs/remotes/upstream/*"),
+            ("branch.work.remote", "upstream"),
+            ("branch.work.merge", "refs/heads/work"),
+            ("branch.work.rebase", "true"),
+            ("user.name", "t"),
+            ("commit.gpgsign", "true"),
+        ]:
+            self.git(r, "config", key, value)
+        self.assertEqual(self.ff(r)[0], 0)
+
+    def test_the_names_of_refused_settings_are_not_printed(self):
+        r = self.clone()
+        self.git(r, "config", "url.https://user:pw@example.org/.insteadOf", "y")
+        self.assertNotIn("pw", self.ff(r)[1])
+
+    def merge_calls(self, repo):
+        """Run --ff and return the (args, env) of the git merge."""
+        seen = []
+        real = af.git
+
+        def recording(r, *args, **kw):
+            if "merge" in args and "--ff-only" in args:
+                seen.append((args, kw["env"]))
+            return real(r, *args, **kw)
+
+        with mock.patch.object(af, "git", recording):
+            self.ff(repo)
+        return seen
+
+    def test_the_merge_switches_off_what_could_run_a_program(self):
+        r = self.clone()
+        ((args, _),) = self.merge_calls(r)
+        for want in (
+            "core.hooksPath=/dev/null",
+            "core.fsmonitor=false",
+            "maintenance.auto=false",
+            "gc.auto=0",
+            "--no-verify-signatures",
+            "--no-overwrite-ignore",
+            "--no-squash",
+            "--no-autostash",
+        ):
+            self.assertIn(want, args)
+
+    def test_the_merge_gets_no_credentials_directory(self):
+        r = self.clone()
+        with mock.patch.dict(
+            os.environ,
+            {
+                "N2SN_CREDS_DIR": "/creds",
+                "XDG_RUNTIME_DIR": "/run/u",
+                "HTTPS_PROXY": "http://p:1",
+            },
+        ):
+            ((_, env),) = self.merge_calls(r)
+        for name in ("N2SN_CREDS_DIR", "XDG_RUNTIME_DIR", "HTTPS_PROXY"):
+            self.assertNotIn(name, env)
+        self.assertNotIn("GIT_LFS_SKIP_SMUDGE", env)
+
+    def lfs_clone(self):
+        """A Git LFS clone: its own config holds only lfs.repositoryformatversion; upstream/work adds an LFS pointer."""
+        r = self.clone()
+        self.git(r, "config", "lfs.repositoryformatversion", "0")
+        (r / ".gitattributes").write_text("*.bin filter=lfs -text\n")
+        self.git(r, "add", ".gitattributes")
+        self.git(r, "commit", "-q", "-m", "attributes")
+        base = self.git(r, "rev-parse", "HEAD")
+        self.pointer = f"version https://git-lfs.github.com/spec/v1\noid sha256:{'ab' * 32}\nsize 5\n"
+        (r / "a.bin").write_text(self.pointer)
+        self.git(r, "add", "-f", "a.bin")
+        self.git(r, "commit", "-q", "-m", "adds a.bin")
+        self.git(r, "update-ref", "refs/remotes/upstream/work", "HEAD")
+        self.git(r, "reset", "-q", "--hard", base)
+        return r
+
+    @unittest.skipUnless(shutil.which("git-lfs"), "needs git-lfs")
+    def test_a_git_lfs_clone_is_fast_forwarded_without_a_download(self):
+        r = self.lfs_clone()
+        with mock.patch.dict(os.environ, {"N2SN_CREDS_DIR": "/creds"}):
+            ((args, env),) = self.merge_calls(r)
+        self.assertEqual(env["GIT_LFS_SKIP_SMUDGE"], "1")
+        self.assertNotIn("N2SN_CREDS_DIR", env)
+        self.assertIn("filter.lfs.process=git-lfs filter-process", args)
+        self.assertEqual(
+            self.git(r, "rev-parse", "HEAD"), self.git(r, "rev-parse", "upstream/work")
+        )
+        self.assertEqual((r / "a.bin").read_text(), self.pointer)
+
+    @unittest.skipUnless(shutil.which("git-lfs"), "needs git-lfs")
+    def test_a_git_lfs_clone_is_told_to_pull_the_files(self):
+        r = self.lfs_clone()
+        rc, err = self.ff(r)
+        self.assertEqual(rc, 0)
+        self.assertIn("git lfs pull", err)
+
+    def test_an_ignored_local_file_is_not_overwritten(self):
+        r = self.clone()
+        self.git(r, "update-ref", "-d", "refs/remotes/upstream/work")
+        (r / ".gitignore").write_text("f\n")
+        self.git(r, "add", ".gitignore")
+        self.git(r, "commit", "-q", "-m", "ignore f")
+        base = self.git(r, "rev-parse", "HEAD")
+        (r / "f").write_text("theirs")
+        self.git(r, "add", "-f", "f")
+        self.git(r, "commit", "-q", "-m", "track f")
+        self.git(r, "update-ref", "refs/remotes/upstream/work", "HEAD")
+        self.git(r, "reset", "-q", "--hard", base)
+        (r / "f").write_text("mine")
+        self.assertEqual(self.ff(r)[0], 3)
+        self.assertEqual(self.git(r, "rev-parse", "HEAD"), base)
+        self.assertEqual((r / "f").read_text(), "mine")
+
+    def test_the_handover_uses_the_full_ref_when_a_tag_has_the_short_name(self):
+        r = self.clone()
+        self.git(r, "commit", "-q", "--allow-empty", "-m", "mine")
+        self.git(r, "tag", "upstream/work", "HEAD")
+        rc, err = self.ff(r)
+        self.assertEqual(rc, 3)
+        self.assertIn(f"git -C {r} merge refs/remotes/upstream/work", err)
+
+    def test_git_output_is_redacted(self):
+        r = self.clone()
+        real = af.git
+
+        def leaky(repo, *args, **kw):
+            if "merge" in args and "--ff-only" in args:
+                return subprocess.CompletedProcess(
+                    args, 1, "", "error: https://user:hunter2@example.org/x failed\n"
+                )
+            return real(repo, *args, **kw)
+
+        with mock.patch.object(af, "git", leaky):
+            rc, err = self.ff(r)
+        self.assertEqual(rc, 3)
+        self.assertNotIn("hunter2", err)
 
     def test_a_branch_without_a_remote_counterpart_is_left_alone(self):
         r = self.clone()
