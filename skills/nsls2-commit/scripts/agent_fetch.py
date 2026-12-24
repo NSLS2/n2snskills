@@ -210,29 +210,38 @@ def refs(repo: Path, remote: str) -> set[str]:
 
 
 def fast_forward(repo: Path, remote: str) -> int:
-    branch = git(repo, "symbolic-ref", "--short", "-q", "HEAD").stdout.strip()
+    head = git(repo, "symbolic-ref", "-q", "HEAD").stdout.strip()
+    branch = head.removeprefix("refs/heads/") if head.startswith("refs/heads/") else ""
     target = f"{remote}/{branch}"
-    if (
-        not branch
-        or git(repo, "rev-parse", "--verify", "-q", f"refs/remotes/{target}").returncode
-    ):
+    ref = f"refs/remotes/{target}"
+    if not branch or git(repo, "rev-parse", "--verify", "-q", ref).returncode:
         print(
             f"not fast-forwarded: no checked-out branch with a {remote} counterpart",
             file=sys.stderr,
         )
         return 3
-    res = git(
-        repo,
-        "-c",
-        "core.hooksPath=/dev/null",
-        "merge",
-        "--ff-only",
-        "--no-stat",
-        f"refs/remotes/{target}",
+    behind = git(repo, "merge-base", "--is-ancestor", "HEAD", ref).returncode == 0
+    res = (
+        git(
+            repo,
+            "-c",
+            "core.hooksPath=/dev/null",
+            "-c",
+            "core.fsmonitor=false",
+            "merge",
+            "--ff-only",
+            "--no-squash",
+            "--no-autostash",
+            "--no-stat",
+            ref,
+        )
+        if behind
+        else None
     )
-    sys.stdout.write(res.stdout)
-    sys.stderr.write(res.stderr)
-    if res.returncode:
+    if res:
+        sys.stdout.write(res.stdout)
+        sys.stderr.write(res.stderr)
+    if res is None or res.returncode:
         print(
             f"not fast-forwarded: {branch} cannot move to {target} without a merge or losing changes. "
             f"Ask the user to run on the host:\n  git -C {shlex.quote(str(repo))} merge {shlex.quote(target)}",

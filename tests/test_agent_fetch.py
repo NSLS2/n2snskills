@@ -518,6 +518,35 @@ class FastForward(Base):
         self.assertIn(f"git -C {r} merge upstream/work", err)
         self.assertEqual(self.git(r, "rev-parse", "HEAD"), head)
 
+    def test_a_branch_ahead_of_its_counterpart_is_not_reported_as_moved(self):
+        r = self.clone()
+        self.git(r, "merge", "-q", "--ff-only", "upstream/work")
+        self.git(r, "commit", "-q", "--allow-empty", "-m", "mine")
+        self.assertEqual(self.ff(r)[0], 3)
+
+    def test_a_tag_with_the_branch_name_does_not_confuse_it(self):
+        r = self.clone()
+        self.git(r, "tag", "work", "HEAD")
+        self.assertEqual(self.ff(r)[0], 0)
+        self.assertEqual(
+            self.git(r, "rev-parse", "HEAD"), self.git(r, "rev-parse", "upstream/work")
+        )
+
+    def test_repository_config_cannot_turn_the_merge_into_something_else(self):
+        r = self.clone()
+        marker = self.d / "fsmonitor-ran"
+        mon = self.d / "mon.sh"
+        mon.write_text(f"#!/bin/sh\ntouch {marker}\n")
+        mon.chmod(0o755)
+        self.git(r, "config", "core.fsmonitor", str(mon))
+        self.git(r, "config", "branch.work.mergeOptions", "--squash")
+        self.git(r, "config", "merge.autostash", "true")
+        self.assertEqual(self.ff(r)[0], 0)
+        self.assertEqual(
+            self.git(r, "rev-parse", "HEAD"), self.git(r, "rev-parse", "upstream/work")
+        )
+        self.assertFalse(marker.exists())
+
     def test_a_branch_without_a_remote_counterpart_is_left_alone(self):
         r = self.clone()
         self.git(r, "switch", "-q", "-c", "other")
