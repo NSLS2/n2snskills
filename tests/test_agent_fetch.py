@@ -559,6 +559,37 @@ class FastForward(Base):
         self.assertEqual(self.git(r, "rev-parse", "HEAD"), head)
         self.assertFalse(marker.exists())
 
+    def test_a_clean_filter_also_stops_it(self):
+        r = self.clone()
+        self.git(r, "config", "filter.lfs.clean", "cat")
+        self.assertEqual(self.ff(r)[0], 3)
+
+    def test_the_merge_switches_off_what_could_run_a_program(self):
+        r = self.clone()
+        self.git(r, "config", "merge.verifySignatures", "true")
+        seen = []
+        real = af.git
+
+        def recording(repo, *args):
+            if "merge" in args and "--ff-only" in args:
+                seen.append(args)
+            return real(repo, *args)
+
+        with mock.patch.object(af, "git", recording):
+            self.assertEqual(self.ff(r)[0], 0)
+        (args,) = seen
+        for want in (
+            "core.hooksPath=/dev/null",
+            "core.fsmonitor=false",
+            "maintenance.auto=false",
+            "gc.auto=0",
+            "--no-verify-signatures",
+            "--no-overwrite-ignore",
+            "--no-squash",
+            "--no-autostash",
+        ):
+            self.assertIn(want, args)
+
     def test_an_ignored_local_file_is_not_overwritten(self):
         r = self.clone()
         self.git(r, "update-ref", "-d", "refs/remotes/upstream/work")

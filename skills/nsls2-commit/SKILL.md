@@ -152,8 +152,10 @@ uncommitted changes or ignored local files. It changes nothing (exit 3, with
 the plain `git merge` command for the user, which names the full
 `refs/remotes/...` ref) when the branch has commits of its own, has diverged, is
 detached, has no `<remote>` counterpart, or the clone configures a checkout
-filter (Git LFS): a filter is a program that would run during the merge with the
-credentials directory in its environment.
+filter (Git LFS; `process`, `smudge` or `clean`): a filter is a program that
+would run during the merge with the credentials directory in its environment.
+Hooks, fsmonitor, automatic maintenance and signature verification are switched
+off on the command line for the same reason.
 
 - Use it to bring a feature branch or a worktree up to date with its own
   remote branch (for example after the user pushed from another machine), not

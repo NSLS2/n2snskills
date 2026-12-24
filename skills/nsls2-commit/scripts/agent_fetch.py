@@ -42,8 +42,8 @@ local git commands ran), 3 fetched but --ff could not fast-forward. When the rep
 a plain fetch for the user to run on the host.
 
 With --ff, after a successful fetch the checked-out branch is fast-forwarded to
-REMOTE/<that branch> with `git merge --ff-only` (hooks and fsmonitor off, no
-network). It never creates a merge commit, rebases or discards changes, ignored
+REMOTE/<that branch> with `git merge --ff-only` (hooks, fsmonitor, automatic
+maintenance and signature verification off, no network). It never creates a merge commit, rebases or discards changes, ignored
 files included: if the branch has commits of its own, has diverged, is
 detached, has no such remote branch, the clone configures a checkout filter
 (Git LFS), or the merge would overwrite local files, nothing changes and exit 3
@@ -89,7 +89,7 @@ KEEP_ENV = (
 )
 PROXY_VARS = ("HTTPS_PROXY", "https_proxy")
 # A checkout filter that runs a program (Git LFS) is not allowed during --ff.
-FILTER_COMMAND = re.compile(r"^filter\..+\.(?:process|smudge)$", re.IGNORECASE)
+FILTER_COMMAND = re.compile(r"^filter\..+\.(?:process|smudge|clean)$", re.IGNORECASE)
 # Settings in the clone's own config that could change where or how the fetch connects or authenticates.
 UNSAFE_LOCAL = re.compile(
     r"^(?:http|https|url|credential|protocol|include|includeif|trace2)\.|"
@@ -245,11 +245,16 @@ def fast_forward(repo: Path, remote: str) -> int:
             "core.hooksPath=/dev/null",
             "-c",
             "core.fsmonitor=false",
+            "-c",
+            "maintenance.auto=false",
+            "-c",
+            "gc.auto=0",
             "merge",
             "--ff-only",
             "--no-squash",
             "--no-autostash",
             "--no-overwrite-ignore",
+            "--no-verify-signatures",
             "--no-stat",
             ref,
         )
