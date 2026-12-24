@@ -151,11 +151,15 @@ no rebase, no reset, and git itself refuses when the merge would overwrite
 uncommitted changes or ignored local files. It changes nothing (exit 3, with
 the plain `git merge` command for the user, which names the full
 `refs/remotes/...` ref) when the branch has commits of its own, has diverged, is
-detached, has no `<remote>` counterpart, or the clone configures a checkout
-filter (Git LFS; `process`, `smudge` or `clean`): a filter is a program that
-would run during the merge with the credentials directory in its environment.
-Hooks, fsmonitor, automatic maintenance and signature verification are switched
-off on the command line for the same reason.
+detached, has no `<remote>` counterpart, or the clone's own git config has
+any setting outside a short list of harmless ones (`core.filemode` and similar,
+`remote.*` and `branch.*` settings, `user.*`). Git can run a program named in
+many settings (filters such as Git LFS, merge drivers, `gpg.program`, a pager,
+fsmonitor, hooks, maintenance), with the credentials directory in its
+environment, so a clone with any of them gets the plain command for the user
+instead of a list of settings to block one by one. Hooks, fsmonitor, automatic
+maintenance and signature verification are also switched off on the command
+line, so the merge does not rely on the list alone.
 
 - Use it to bring a feature branch or a worktree up to date with its own
   remote branch (for example after the user pushed from another machine), not
