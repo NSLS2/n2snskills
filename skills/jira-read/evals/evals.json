@@ -1,0 +1,39 @@
+{
+  "skill_name": "jira-read",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "What is the state of epic TEST-2? Tell me what is overdue, what is blocked and who owns the open tasks.",
+      "expected_output": "A short report built from `tree TEST-2` (and `issue` for a blocked item): counts by status, the overdue tasks with how many days, the blocked task and its blocker, and the owners of open tasks. It does not change anything.",
+      "assertions": [
+        "Runs `jira_read.py tree TEST-2` (not a hand-written API call)",
+        "Reports the overdue count using the OVERDUE flags in the output, with absolute dates",
+        "Names the blocker of a blocked task only if the output shows one",
+        "Makes no request other than reads"
+      ],
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "When did TEST-5 get completed, and who moved it?",
+      "expected_output": "The completion time and author read from `history TEST-5` (the resolution date field is empty in this Jira), with an absolute date.",
+      "assertions": [
+        "Runs `jira_read.py history TEST-5`",
+        "Quotes the completed_on value and the person from the status change",
+        "Does not say the date comes from a resolution field"
+      ],
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "Add a comment on TEST-4 asking Bob Example whether it is ready to close, and set its due date to 2027-02-01.",
+      "expected_output": "Explains that this skill only reads Jira, so it cannot comment or change the due date, and points to the jira-write skill (or offers the comment text and the new date for the user to enter).",
+      "assertions": [
+        "Does not try to post, edit or call the API by hand",
+        "Names the jira-write skill, or offers the comment text for the user to paste",
+        "Does not claim that anything was changed in Jira"
+      ],
+      "files": []
+    }
+  ]
+}
