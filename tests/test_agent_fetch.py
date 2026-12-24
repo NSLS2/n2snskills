@@ -462,6 +462,179 @@ class Fetch(Base):
         self.assertIn(f"git -C {repo} fetch upstream", err)
 
 
+@unittest.skipUnless(HAS_GIT, "needs git")
+class FastForward(Base):
+    def git(self, repo, *args):
+        return REAL_RUN(
+            [
+                "git",
+                "-C",
+                str(repo),
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@example.org",
+                "-c",
+                "commit.gpgsign=false",
+                *args,
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+
+    def clone(self):
+        """A clone on branch work whose upstream/work is one commit ahead (set by hand, no network)."""
+        r = self.d / "repo"
+        REAL_RUN(["git", "init", "-q", "-b", "work", str(r)], check=True)
+        self.git(r, "commit", "-q", "--allow-empty", "-m", "one")
+        self.git(r, "update-ref", "refs/remotes/upstream/work", "HEAD")
+        self.git(r, "commit", "-q", "--allow-empty", "-m", "two")
+        self.git(r, "update-ref", "refs/remotes/upstream/work", "HEAD")
+        self.git(r, "reset", "-q", "--hard", "HEAD~1")
+        return r
+
+    def ff(self, repo):
+        with (
+            contextlib.redirect_stderr(io.StringIO()) as err,
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            rc = af.fast_forward(repo, "upstream")
+        return rc, err.getvalue()
+
+    def test_moves_the_branch_forward(self):
+        r = self.clone()
+        self.assertEqual(self.ff(r)[0], 0)
+        self.assertEqual(
+            self.git(r, "rev-parse", "HEAD"), self.git(r, "rev-parse", "upstream/work")
+        )
+
+    def test_a_diverged_branch_is_left_alone(self):
+        r = self.clone()
+        self.git(r, "commit", "-q", "--allow-empty", "-m", "mine")
+        head = self.git(r, "rev-parse", "HEAD")
+        rc, err = self.ff(r)
+        self.assertEqual(rc, 3)
+        self.assertIn(f"git -C {r} merge refs/remotes/upstream/work", err)
+        self.assertEqual(self.git(r, "rev-parse", "HEAD"), head)
+
+    def test_a_branch_ahead_of_its_counterpart_is_not_reported_as_moved(self):
+        r = self.clone()
+        self.git(r, "merge", "-q", "--ff-only", "upstream/work")
+        self.git(r, "commit", "-q", "--allow-empty", "-m", "mine")
+        self.assertEqual(self.ff(r)[0], 3)
+
+    def test_a_tag_with_the_branch_name_does_not_confuse_it(self):
+        r = self.clone()
+        self.git(r, "tag", "work", "HEAD")
+        self.assertEqual(self.ff(r)[0], 0)
+        self.assertEqual(
+            self.git(r, "rev-parse", "HEAD"), self.git(r, "rev-parse", "upstream/work")
+        )
+
+    def test_repository_config_cannot_turn_the_merge_into_something_else(self):
+        r = self.clone()
+        marker = self.d / "fsmonitor-ran"
+        mon = self.d / "mon.sh"
+        mon.write_text(f"#!/bin/sh\ntouch {marker}\n")
+        mon.chmod(0o755)
+        self.git(r, "config", "core.fsmonitor", str(mon))
+        self.git(r, "config", "branch.work.mergeOptions", "--squash")
+        self.git(r, "config", "merge.autostash", "true")
+        self.assertEqual(self.ff(r)[0], 0)
+        self.assertEqual(
+            self.git(r, "rev-parse", "HEAD"), self.git(r, "rev-parse", "upstream/work")
+        )
+        self.assertFalse(marker.exists())
+
+    def test_a_checkout_filter_stops_it_before_anything_runs(self):
+        r = self.clone()
+        marker = self.d / "filter-ran"
+        self.git(r, "config", "filter.lfs.smudge", f"touch {marker}; cat")
+        head = self.git(r, "rev-parse", "HEAD")
+        rc, err = self.ff(r)
+        self.assertEqual(rc, 3)
+        self.assertIn("checkout filter", err)
+        self.assertIn("merge refs/remotes/upstream/work", err)
+        self.assertEqual(self.git(r, "rev-parse", "HEAD"), head)
+        self.assertFalse(marker.exists())
+
+    def test_an_ignored_local_file_is_not_overwritten(self):
+        r = self.clone()
+        self.git(r, "update-ref", "-d", "refs/remotes/upstream/work")
+        (r / ".gitignore").write_text("f\n")
+        self.git(r, "add", ".gitignore")
+        self.git(r, "commit", "-q", "-m", "ignore f")
+        base = self.git(r, "rev-parse", "HEAD")
+        (r / "f").write_text("theirs")
+        self.git(r, "add", "-f", "f")
+        self.git(r, "commit", "-q", "-m", "track f")
+        self.git(r, "update-ref", "refs/remotes/upstream/work", "HEAD")
+        self.git(r, "reset", "-q", "--hard", base)
+        (r / "f").write_text("mine")
+        self.assertEqual(self.ff(r)[0], 3)
+        self.assertEqual(self.git(r, "rev-parse", "HEAD"), base)
+        self.assertEqual((r / "f").read_text(), "mine")
+
+    def test_the_handover_uses_the_full_ref_when_a_tag_has_the_short_name(self):
+        r = self.clone()
+        self.git(r, "commit", "-q", "--allow-empty", "-m", "mine")
+        self.git(r, "tag", "upstream/work", "HEAD")
+        rc, err = self.ff(r)
+        self.assertEqual(rc, 3)
+        self.assertIn(f"git -C {r} merge refs/remotes/upstream/work", err)
+
+    def test_git_output_is_redacted(self):
+        r = self.clone()
+        real = af.git
+
+        def leaky(repo, *args):
+            res = real(repo, *args)
+            if "merge" in args and "--ff-only" in args:
+                return subprocess.CompletedProcess(
+                    args, 1, "", "error: https://user:hunter2@example.org/x failed\n"
+                )
+            return res
+
+        with mock.patch.object(af, "git", leaky):
+            rc, err = self.ff(r)
+        self.assertEqual(rc, 3)
+        self.assertNotIn("hunter2", err)
+
+    def test_a_branch_without_a_remote_counterpart_is_left_alone(self):
+        r = self.clone()
+        self.git(r, "switch", "-q", "-c", "other")
+        self.assertEqual(self.ff(r)[0], 3)
+
+    def test_local_changes_that_would_be_overwritten_stop_it(self):
+        r = self.clone()
+        self.git(r, "update-ref", "-d", "refs/remotes/upstream/work")
+        (r / "f").write_text("a")
+        self.git(r, "add", "f")
+        self.git(r, "commit", "-q", "-m", "adds f")
+        self.git(r, "update-ref", "refs/remotes/upstream/work", "HEAD")
+        self.git(r, "reset", "-q", "--hard", "HEAD~1")
+        (r / "f").write_text("mine")
+        head = self.git(r, "rev-parse", "HEAD")
+        self.assertEqual(self.ff(r)[0], 3)
+        self.assertEqual(self.git(r, "rev-parse", "HEAD"), head)
+        self.assertEqual((r / "f").read_text(), "mine")
+
+    def test_hooks_do_not_run(self):
+        r = self.clone()
+        marker = self.d / "ran"
+        hook = r / ".git" / "hooks" / "post-merge"
+        hook.write_text(f"#!/bin/sh\ntouch {marker}\n")
+        hook.chmod(0o755)
+        self.assertEqual(self.ff(r)[0], 0)
+        self.assertFalse(marker.exists())
+
+    def test_ff_flag_is_passed_on(self):
+        with mock.patch.object(af, "fetch", return_value=0) as f:
+            af.main(["--ff", "/r", "upstream"])
+        f.assert_called_once_with("/r", "upstream", True)
+
+
 class Cli(unittest.TestCase):
     def test_the_host_command_is_quoted(self):
         self.assertEqual(
@@ -472,7 +645,7 @@ class Cli(unittest.TestCase):
     def test_a_repository_named_credential_is_not_helper_mode(self):
         with mock.patch.object(af, "fetch", return_value=7) as f:
             self.assertEqual(af.main(["credential", "upstream"]), 7)
-        f.assert_called_once_with("credential", "upstream")
+        f.assert_called_once_with("credential", "upstream", False)
 
     def test_helper_mode_needs_its_flag(self):
         with mock.patch.object(af, "credential", return_value=0) as c:

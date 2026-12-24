@@ -5,8 +5,9 @@ description: >
   commit message format. Conventional Commits with a mandatory
   Assisted-by trailer, per the NSLS-II AI Coding Assistant Policy. The
   agent may commit UNSIGNED on a feature branch or worktree and may fetch
-  remote-tracking refs with the read-only token, but never signs, pushes,
-  pulls, merges or tags; after committing it gives the
+  remote-tracking refs with the read-only token and fast-forward the branch
+  it is on to its remote counterpart, but never signs, pushes, pulls, merges
+  or tags; after committing it gives the
   user the command to sign, if they have commit.gpgsign enabled. It also
   covers pull requests: the agent never opens one, it writes the body from
   the repository's template and hands over the gh pr create command. Use
@@ -54,6 +55,9 @@ Allowed:
 - **Fetching remote-tracking refs** with the skill's `agent_fetch.py` (see
   "Fetching with the read-only token"): only `refs/remotes/<remote>/*` change,
   never a local branch, a tag, the index or the working tree.
+- **Fast-forwarding the current branch** with `agent_fetch.py --ff` (see
+  "Fast-forwarding"): `git merge --ff-only` of the branch the clone is on, and
+  nothing else.
 - **Unsigned commits** on a feature branch or worktree:
   `git -c commit.gpgsign=false commit ...`.
 - `git -c commit.gpgsign=false commit --amend` on **its own** unsigned
@@ -63,9 +67,10 @@ Forbidden:
 
 - Signing anything (`-S`, `--gpg-sign`, `commit.gpgsign=true`), or adding
   `Signed-off-by` or any other certification trailer.
-- `git push`, `git pull`, `git merge`, `git tag`, and any fetch other than
-  `agent_fetch.py` (a plain `git fetch`, a credential helper on the command
-  line, a token in a URL or in git config).
+- `git push`, `git pull`, `git merge` (except inside `agent_fetch.py --ff`),
+  `git tag`, and any fetch other than `agent_fetch.py` (a plain `git fetch`,
+  a credential helper on the command line, a token in a URL or in git
+  config).
 - Merge commits, `rebase`, `cherry-pick`, `revert`, `reset --hard`, or any
   other history rewrite (except amending its own unpushed commit).
 - `--no-verify` or skipping pre-commit hooks (`SKIP=...`).
@@ -121,11 +126,10 @@ redacted.
 - **Only in a repository the user works in.** Do not fetch in a repository
   downloaded for inspection: the script checks the settings that matter for
   the token, not everything a hostile clone could hold.
-- **Fetch only.** After fetching, the agent may use the refs as a base
-  (`git worktree add <path> -b <branch> upstream/main`), compare
+- **Fetch moves no branch.** After fetching, the agent may use the refs as a
+  base (`git worktree add <path> -b <branch> upstream/main`), compare
   (`git log upstream/main..HEAD`) and check what was pushed. It never merges or
-  rebases onto them: bringing the user's branch up to date is a command for the
-  user, like a push.
+  rebases onto them by hand; the only way a branch moves is `--ff` below.
 - **If it fails** (exit 1: no token file, an expired token, a repository the
   App is not installed on, which answers like a missing one; exit 2: refused
   before the network fetch), say so and give the user the plain fetch the
@@ -133,6 +137,30 @@ redacted.
   unknown remote or a path that is not a repository), to run on the host. Say
   that the refs may be stale; do not present them as current. Do not try
   another token or another way to fetch.
+
+## Fast-forwarding
+
+```bash
+<skill base directory>/scripts/agent_fetch.py --ff <repo-path> <remote>
+```
+
+Fetches as above, then runs `git merge --ff-only` of `<remote>/<branch>` into
+the branch the clone is on, with hooks off and no network. It can only move the
+branch tip forward along commits that are already on GitHub: no merge commit,
+no rebase, no reset, and git itself refuses when the merge would overwrite
+uncommitted changes or ignored local files. It changes nothing (exit 3, with
+the plain `git merge` command for the user, which names the full
+`refs/remotes/...` ref) when the branch has commits of its own, has diverged, is
+detached, has no `<remote>` counterpart, or the clone configures a checkout
+filter (Git LFS): a filter is a program that would run during the merge with the
+credentials directory in its environment.
+
+- Use it to bring a feature branch or a worktree up to date with its own
+  remote branch (for example after the user pushed from another machine), not
+  to pull in `main`: merging `upstream/main` into a feature branch is still a
+  command for the user.
+- On a repository the user keeps on `main`, it moves `main` under their staged
+  files; git stops if they conflict. Say that you are doing it.
 
 ## Where to commit
 
