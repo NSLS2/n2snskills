@@ -515,7 +515,7 @@ class FastForward(Base):
         head = self.git(r, "rev-parse", "HEAD")
         rc, err = self.ff(r)
         self.assertEqual(rc, 3)
-        self.assertIn(f"git -C {r} merge upstream/work", err)
+        self.assertIn(f"git -C {r} merge refs/remotes/upstream/work", err)
         self.assertEqual(self.git(r, "rev-parse", "HEAD"), head)
 
     def test_a_branch_ahead_of_its_counterpart_is_not_reported_as_moved(self):
@@ -546,6 +546,60 @@ class FastForward(Base):
             self.git(r, "rev-parse", "HEAD"), self.git(r, "rev-parse", "upstream/work")
         )
         self.assertFalse(marker.exists())
+
+    def test_a_checkout_filter_stops_it_before_anything_runs(self):
+        r = self.clone()
+        marker = self.d / "filter-ran"
+        self.git(r, "config", "filter.lfs.smudge", f"touch {marker}; cat")
+        head = self.git(r, "rev-parse", "HEAD")
+        rc, err = self.ff(r)
+        self.assertEqual(rc, 3)
+        self.assertIn("checkout filter", err)
+        self.assertIn("merge refs/remotes/upstream/work", err)
+        self.assertEqual(self.git(r, "rev-parse", "HEAD"), head)
+        self.assertFalse(marker.exists())
+
+    def test_an_ignored_local_file_is_not_overwritten(self):
+        r = self.clone()
+        self.git(r, "update-ref", "-d", "refs/remotes/upstream/work")
+        (r / ".gitignore").write_text("f\n")
+        self.git(r, "add", ".gitignore")
+        self.git(r, "commit", "-q", "-m", "ignore f")
+        base = self.git(r, "rev-parse", "HEAD")
+        (r / "f").write_text("theirs")
+        self.git(r, "add", "-f", "f")
+        self.git(r, "commit", "-q", "-m", "track f")
+        self.git(r, "update-ref", "refs/remotes/upstream/work", "HEAD")
+        self.git(r, "reset", "-q", "--hard", base)
+        (r / "f").write_text("mine")
+        self.assertEqual(self.ff(r)[0], 3)
+        self.assertEqual(self.git(r, "rev-parse", "HEAD"), base)
+        self.assertEqual((r / "f").read_text(), "mine")
+
+    def test_the_handover_uses_the_full_ref_when_a_tag_has_the_short_name(self):
+        r = self.clone()
+        self.git(r, "commit", "-q", "--allow-empty", "-m", "mine")
+        self.git(r, "tag", "upstream/work", "HEAD")
+        rc, err = self.ff(r)
+        self.assertEqual(rc, 3)
+        self.assertIn(f"git -C {r} merge refs/remotes/upstream/work", err)
+
+    def test_git_output_is_redacted(self):
+        r = self.clone()
+        real = af.git
+
+        def leaky(repo, *args):
+            res = real(repo, *args)
+            if "merge" in args and "--ff-only" in args:
+                return subprocess.CompletedProcess(
+                    args, 1, "", "error: https://user:hunter2@example.org/x failed\n"
+                )
+            return res
+
+        with mock.patch.object(af, "git", leaky):
+            rc, err = self.ff(r)
+        self.assertEqual(rc, 3)
+        self.assertNotIn("hunter2", err)
 
     def test_a_branch_without_a_remote_counterpart_is_left_alone(self):
         r = self.clone()

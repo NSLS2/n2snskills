@@ -148,9 +148,12 @@ Fetches as above, then runs `git merge --ff-only` of `<remote>/<branch>` into
 the branch the clone is on, with hooks off and no network. It can only move the
 branch tip forward along commits that are already on GitHub: no merge commit,
 no rebase, no reset, and git itself refuses when the merge would overwrite
-uncommitted changes. It changes nothing (exit 3, with the plain `git merge`
-command for the user) when the branch has commits of its own, has diverged, is
-detached or has no `<remote>` counterpart.
+uncommitted changes or ignored local files. It changes nothing (exit 3, with
+the plain `git merge` command for the user, which names the full
+`refs/remotes/...` ref) when the branch has commits of its own, has diverged, is
+detached, has no `<remote>` counterpart, or the clone configures a checkout
+filter (Git LFS): a filter is a program that would run during the merge with the
+credentials directory in its environment.
 
 - Use it to bring a feature branch or a worktree up to date with its own
   remote branch (for example after the user pushed from another machine), not

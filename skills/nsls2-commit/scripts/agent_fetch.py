@@ -42,11 +42,12 @@ local git commands ran), 3 fetched but --ff could not fast-forward. When the rep
 a plain fetch for the user to run on the host.
 
 With --ff, after a successful fetch the checked-out branch is fast-forwarded to
-REMOTE/<that branch> with `git merge --ff-only` (hooks off, no network). It
-never creates a merge commit, rebases or discards changes: if the branch has
-commits of its own, has diverged, is detached, has no such remote branch, or the
-merge would overwrite local changes, nothing changes and exit 3 prints the
-plain command for the user.
+REMOTE/<that branch> with `git merge --ff-only` (hooks and fsmonitor off, no
+network). It never creates a merge commit, rebases or discards changes, ignored
+files included: if the branch has commits of its own, has diverged, is
+detached, has no such remote branch, the clone configures a checkout filter
+(Git LFS), or the merge would overwrite local files, nothing changes and exit 3
+prints the plain command for the user.
 
 agent_fetch.py --git-credential-helper OPERATION is the credential helper
 itself; git runs it.
@@ -87,6 +88,8 @@ KEEP_ENV = (
     "no_proxy",
 )
 PROXY_VARS = ("HTTPS_PROXY", "https_proxy")
+# A checkout filter that runs a program (Git LFS) is not allowed during --ff.
+FILTER_COMMAND = re.compile(r"^filter\..+\.(?:process|smudge)$", re.IGNORECASE)
 # Settings in the clone's own config that could change where or how the fetch connects or authenticates.
 UNSAFE_LOCAL = re.compile(
     r"^(?:http|https|url|credential|protocol|include|includeif|trace2)\.|"
@@ -214,15 +217,29 @@ def fast_forward(repo: Path, remote: str) -> int:
     branch = head.removeprefix("refs/heads/") if head.startswith("refs/heads/") else ""
     target = f"{remote}/{branch}"
     ref = f"refs/remotes/{target}"
+    # The hand-over names the full ref: a tag called REMOTE/BRANCH would win over the short name.
+    manual = (
+        "Ask the user to run on the host:\n"
+        f"  git -C {shlex.quote(str(repo))} merge {shlex.quote(ref)}"
+    )
     if not branch or git(repo, "rev-parse", "--verify", "-q", ref).returncode:
         print(
             f"not fast-forwarded: no checked-out branch with a {remote} counterpart",
             file=sys.stderr,
         )
         return 3
-    behind = git(repo, "merge-base", "--is-ancestor", "HEAD", ref).returncode == 0
-    res = (
-        git(
+    # A checkout filter (Git LFS) is a program that runs during the merge, with the credentials directory in
+    # its environment and the network open.
+    config = git(repo, "config", "--name-only", "--list").stdout.split()
+    if any(FILTER_COMMAND.match(k) for k in config):
+        print(
+            f"not fast-forwarded: this clone has a checkout filter, which would run during the merge. {manual}",
+            file=sys.stderr,
+        )
+        return 3
+    res = None
+    if git(repo, "merge-base", "--is-ancestor", "HEAD", ref).returncode == 0:
+        res = git(
             repo,
             "-c",
             "core.hooksPath=/dev/null",
@@ -232,19 +249,15 @@ def fast_forward(repo: Path, remote: str) -> int:
             "--ff-only",
             "--no-squash",
             "--no-autostash",
+            "--no-overwrite-ignore",
             "--no-stat",
             ref,
         )
-        if behind
-        else None
-    )
-    if res:
-        sys.stdout.write(res.stdout)
-        sys.stderr.write(res.stderr)
+        sys.stdout.write(redact(res.stdout))
+        sys.stderr.write(redact(res.stderr))
     if res is None or res.returncode:
         print(
-            f"not fast-forwarded: {branch} cannot move to {target} without a merge or losing changes. "
-            f"Ask the user to run on the host:\n  git -C {shlex.quote(str(repo))} merge {shlex.quote(target)}",
+            f"not fast-forwarded: {branch} cannot move to {target} without a merge or losing changes. {manual}",
             file=sys.stderr,
         )
         return 3
