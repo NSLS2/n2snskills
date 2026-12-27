@@ -8,7 +8,7 @@ const TIMEOUT_MS = 4_000
 async function version(base: unknown, path: string): Promise<string> {
   if (typeof base !== "string" || !base) return "not set"
   try {
-    const res = await fetch(new URL(path, base), { signal: AbortSignal.timeout(TIMEOUT_MS), redirect: "error" })
+    const res = await fetch(base.replace(/\/+$/, "") + path, { signal: AbortSignal.timeout(TIMEOUT_MS), redirect: "error" })
     if (!res.ok) return `unknown (HTTP ${res.status})`
     const body = (await res.json()) as { version?: unknown }
     return typeof body.version === "string" ? clean(body.version, 40) : "unknown"
@@ -34,7 +34,8 @@ export default Plugin.define({
         hub,
         router,
       }
-      cached = { at: Date.now(), value }
+      // A token file is empty for a moment while its helper rewrites it: show that once, do not keep it.
+      cached = tokens.some((t) => t.state === "empty") ? undefined : { at: Date.now(), value }
       return value
     }
     const registration = await ctx.rpc.register(AssistantInfo, { status: status as never })
