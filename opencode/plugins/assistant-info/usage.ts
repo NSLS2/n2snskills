@@ -41,6 +41,14 @@ export function describeUsage(body: unknown): Usage {
   }
 }
 
+async function errorCode(res: Response): Promise<unknown> {
+  try {
+    return ((await res.json()) as { error?: { code?: unknown } })?.error?.code
+  } catch {
+    return undefined
+  }
+}
+
 /** Ask the gateway for the session's own quota and usage. */
 export async function gatewayUsage(env: Record<string, string | undefined>, timeoutMs: number): Promise<Usage> {
   const host = (env.AIFAPIM_HOST ?? "").trim()
@@ -55,6 +63,9 @@ export async function gatewayUsage(env: Record<string, string | undefined>, time
       redirect: "error",
     })
     if (res.status === 429) return unavailable("asked too often; try again in a minute")
+    // Only the gateway's own JSON refusal is read, for its code; Front Door's HTML 403 is "not available".
+    if (res.status === 403 && (await errorCode(res)) === "key_blocked")
+      return unavailable("your AI gateway access is blocked; ask the AI gateway team")
     if (!res.ok) return unavailable(`not available (HTTP ${res.status})`)
     return describeUsage(await res.json())
   } catch {

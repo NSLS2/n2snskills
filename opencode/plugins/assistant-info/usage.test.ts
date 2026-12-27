@@ -90,6 +90,18 @@ test("gatewayUsage says why when the gateway refuses or fails", async () => {
     async (env) => assert.equal((await gatewayUsage(env, 1000)).note, "asked too often; try again in a minute"),
   )
   await withGateway(
+    () => Response.json({ error: { code: "key_blocked", message: "blocked" } }, { status: 403 }),
+    async (env) => assert.equal((await gatewayUsage(env, 1000)).note, "your AI gateway access is blocked; ask the AI gateway team"),
+  )
+  await withGateway(
+    () => new Response("<html>The request is blocked.</html>", { status: 403, headers: { "content-type": "text/html" } }),
+    async (env) => assert.equal((await gatewayUsage(env, 1000)).note, "not available (HTTP 403)"),
+  )
+  await withGateway(
+    () => new Response("<html>ok</html>", { status: 200, headers: { "content-type": "text/html" } }),
+    async (env) => assert.equal((await gatewayUsage(env, 1000)).note, "not available"),
+  )
+  await withGateway(
     () => new Response("", { status: 401 }),
     async (env) => assert.equal((await gatewayUsage(env, 1000)).note, "not available (HTTP 401)"),
   )
