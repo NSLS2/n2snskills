@@ -331,3 +331,8 @@ test("names that match Object.prototype keys are treated as unknown", () => {
     assert.equal(L.hostCommands(name).refresh, "the helper that wrote it (refresh)")
   }
 })
+
+test("accessItems lists roles and delegated scopes together", () => {
+  const t = L.describeToken("docs", jwt({ roles: ["Logs.Read"], scp: "openid chat.read Files.Read.All", exp: NOW / 1000 + 3600 }), NOW, NOW)
+  assert.deepEqual(L.accessItems(t), ["Logs", "chat.read", "Files"])
+})

@@ -414,8 +414,8 @@ function plural(n: number, word: string): string {
 /** The useful roles or scopes of a token, short names ("Logs.Read" -> "Logs"). */
 export function accessItems(t: TokenInfo): string[] {
   if (t.lists.length) return [plural(t.lists.length, "list")]
-  if (t.roles.length) return t.roles.map(shortRole)
-  return t.scopes.filter((s) => !PLAIN_SCOPES.has(s)).map((s) => s.replace(/\.Read(\.All)?$/, ""))
+  const scopes = t.scopes.filter((s) => !PLAIN_SCOPES.has(s)).map((s) => s.replace(/\.Read(\.All)?$/, ""))
+  return [...t.roles.map(shortRole), ...scopes]
 }
 
 function fallbackText(t: TokenInfo): string {

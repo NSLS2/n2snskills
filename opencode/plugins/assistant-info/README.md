@@ -51,10 +51,11 @@ version shows as `not set`.
   **Connections**, open the same pages. In the installed app (PWA) window the
   router moves these pages to their app versions under `/_assistant/app/`; in
   a browser tab it leaves them alone. The plugin cannot tell the two apart
-  itself. Each link carries `?scheme=light` or `?scheme=dark` when OpenCode's
-  colour scheme is set to one of them (read when the button is pressed), and
-  no scheme when it follows the system. The GUI asks only for the `server-rpc`
-  capability, and OpenCode asks the user to enable it the first time.
+  itself. Each link carries OpenCode's colour scheme setting, read when the
+  button is pressed: `?scheme=light`, `?scheme=dark`, or `?scheme=system`,
+  which clears the router's remembered scheme so the page follows the system
+  again. The GUI asks only for the `server-rpc` capability, and OpenCode asks
+  the user to enable it the first time.
 
 It needs a router release with the app pages, and OpenCode with GUI plugin
 contract 1.22 or newer. OpenCode's GUI plugin documentation says the browser

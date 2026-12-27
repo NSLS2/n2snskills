@@ -29,7 +29,7 @@ export default plugin.defineWindow((ctx) => {
 
   const page = (path: string) => {
     const scheme = Theme.Scheme()
-    return routerUrl + path + (scheme === "light" || scheme === "dark" ? `?scheme=${scheme}` : "")
+    return routerUrl + path + (["light", "dark", "system"].includes(scheme) ? `?scheme=${scheme}` : "")
   }
 
   const load = () => {
