@@ -46,16 +46,18 @@ version shows as `not set`.
   (4 s timeout, no redirects). The answer is cached for 60 s.
 - **GUI part** (`gui/`): an **Assistant** panel and the `/assistant` command
   that opens it, with buttons **Server**, **Connections** and **Home**, which
-  open `{routerUrl}/_assistant/app/server`, `/_assistant/app/connections` and
-  `/_assistant/app/` in a new window, and **Refresh**. Two title-bar buttons,
-  **Assistant** and **Connections**, open the same pages. Each link carries
-  `?scheme=light` or `?scheme=dark` when OpenCode's colour scheme is set to
-  one of them (read when the button is pressed), and no scheme when it follows
-  the system. The GUI asks only for the `server-rpc` capability, and OpenCode
-  asks the user to enable it the first time.
+  open `{routerUrl}/_assistant/server`, `/_assistant/connections` and `/` in a
+  new window, and **Refresh**. Two title-bar buttons, **Assistant** and
+  **Connections**, open the same pages. In the installed app (PWA) window the
+  router moves these pages to their app versions under `/_assistant/app/`; in
+  a browser tab it leaves them alone. The plugin cannot tell the two apart
+  itself. Each link carries `?scheme=light` or `?scheme=dark` when OpenCode's
+  colour scheme is set to one of them (read when the button is pressed), and
+  no scheme when it follows the system. The GUI asks only for the `server-rpc`
+  capability, and OpenCode asks the user to enable it the first time.
 
-It needs a router release that serves `/_assistant/app/`, and OpenCode with
-GUI plugin contract 1.22 or newer.
+It needs a router release with the app pages, and OpenCode with GUI plugin
+contract 1.22 or newer.
 
 ## Exceptions to the plugin rules
 

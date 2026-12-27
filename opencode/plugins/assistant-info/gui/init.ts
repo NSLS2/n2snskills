@@ -59,9 +59,9 @@ export default plugin.defineWindow((ctx) => {
       return view.Memo("panel", `${changed.Version()}:${Server.Version()}`, () =>
         ui.col({ w: "full", pad: 16, gap: 12, fill: "bg-base" }, [
           ui.row({ gap: 8 }, [
-            ui.button({ text: "Server", onPress: open("/_assistant/app/server") }),
-            ui.button({ text: "Connections", onPress: open("/_assistant/app/connections") }),
-            ui.button({ text: "Home", onPress: open("/_assistant/app/") }),
+            ui.button({ text: "Server", onPress: open("/_assistant/server") }),
+            ui.button({ text: "Connections", onPress: open("/_assistant/connections") }),
+            ui.button({ text: "Home", onPress: open("/") }),
             ui.button({ text: "Refresh", loading, onPress: view.Handler(load) }),
           ]),
           ui.divider(),
@@ -97,12 +97,12 @@ export default plugin.defineWindow((ctx) => {
   ctx.AddTitlebarItem({
     id: "home-btn",
     show: () => ({ label: "Assistant", title: "Open the assistant page", icon: "home" }),
-    run: () => System.OpenExternal(page("/_assistant/app/")),
+    run: () => System.OpenExternal(page("/")),
   })
 
   ctx.AddTitlebarItem({
     id: "connections-btn",
     show: () => ({ label: "Connections", title: "Open the connections page", icon: "connections" }),
-    run: () => System.OpenExternal(page("/_assistant/app/connections")),
+    run: () => System.OpenExternal(page("/_assistant/connections")),
   })
 })
