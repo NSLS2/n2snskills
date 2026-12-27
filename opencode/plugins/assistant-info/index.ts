@@ -1,6 +1,6 @@
 import { Plugin } from "@opencode/plugin"
-import { AssistantInfo } from "./rpc.js"
-import { accessItems, clean, credsRoot, leftLabel, readTokens, summary } from "./tokens.js"
+import { AssistantInfo } from "./rpc.ts"
+import { accessItems, clean, credsRoot, leftLabel, readTokens, summary } from "./tokens.ts"
 
 const CACHE_MS = 60_000
 const TIMEOUT_MS = 4_000
