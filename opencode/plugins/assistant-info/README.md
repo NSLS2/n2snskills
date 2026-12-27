@@ -43,11 +43,13 @@ version shows as `not set`.
   returned, logged or kept. GitHub and Slack tokens cannot be read, so their
   expiry is estimated from the file's age. It also asks
   `{hubUrl}/hub/api` and `{routerUrl}/_assistant/health` for their versions
-  (4 s timeout, no redirects). The answer is cached for 60 s.
+  (4 s timeout, no redirects) and keeps those answers for 60 s; the token
+  files are read on every call.
 - **GUI part** (`gui/`): an **Assistant** panel and the `/assistant` command
   that opens it, with buttons **Server**, **Connections** and **Home**, which
   open `{routerUrl}/_assistant/server`, `/_assistant/connections` and `/` in a
-  new window, and **Refresh**. Two title-bar buttons, **Assistant** and
+  new window, and **Refresh**. The panel reloads when it is drawn more than a
+  minute after its last load. Two title-bar buttons, **Assistant** and
   **Connections**, open the same pages. In the installed app (PWA) window the
   router moves these pages to their app versions under `/_assistant/app/`; in
   a browser tab it leaves them alone. The plugin cannot tell the two apart

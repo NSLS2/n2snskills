@@ -21,22 +21,23 @@ export default Plugin.define({
   id: "assistant-info",
   async setup(ctx) {
     if (typeof ctx.options.routerUrl !== "string" || !ctx.options.routerUrl) return
-    let cached: { at: number; value: unknown } | undefined
+    // The version requests go over the network, so keep their answers a minute; the token files are local and
+    // read every time, so a file caught while its helper rewrites it is read again on the next refresh.
+    let versions: { at: number; hub: string; router: string } | undefined
     const status = async () => {
-      if (cached && Date.now() - cached.at < CACHE_MS) return cached.value
-      const [tokens, hub, router] = await Promise.all([
+      const [tokens, fresh] = await Promise.all([
         readTokens(credsRoot(process.env, process.getuid?.())),
-        version(ctx.options.hubUrl, "/hub/api"),
-        version(ctx.options.routerUrl, "/_assistant/health"),
+        versions && Date.now() - versions.at < CACHE_MS
+          ? versions
+          : Promise.all([version(ctx.options.hubUrl, "/hub/api"), version(ctx.options.routerUrl, "/_assistant/health")]).then(
+              ([hub, router]) => (versions = { at: Date.now(), hub, router }),
+            ),
       ])
-      const value = {
+      return {
         tokens: tokens.map((t) => ({ name: t.name, state: t.state, left: leftLabel(t), access: accessItems(t).join(", ") || summary(t) })),
-        hub,
-        router,
+        hub: fresh.hub,
+        router: fresh.router,
       }
-      // A token file is empty for a moment while its helper rewrites it: show that once, do not keep it.
-      cached = tokens.some((t) => t.state === "empty") ? undefined : { at: Date.now(), value }
-      return value
     }
     const registration = await ctx.rpc.register(AssistantInfo, { status: status as never })
     return () => registration.dispose()

@@ -4,6 +4,8 @@ import ui from "@opencode/ui"
 type Row = { name: string; state: string; left: string; access: string }
 type Status = { tokens: Row[]; hub: string; router: string }
 
+const STALE_MS = 60_000
+
 const CONNECTIONS = ["github", "slack", "m365"]
 
 const INK: Record<string, string> = { ok: "status-success", soon: "status-warning", expired: "status-danger", bad: "status-danger", empty: "status-danger" }
@@ -25,7 +27,7 @@ export default plugin.defineWindow((ctx) => {
   let status: Status | undefined
   let error = ""
   let loading = false
-  let started = false
+  let loadedAt = 0
 
   const page = (path: string) => {
     const scheme = Theme.Scheme()
@@ -34,6 +36,7 @@ export default plugin.defineWindow((ctx) => {
 
   const load = () => {
     loading = true
+    loadedAt = System.Now()
     changed.Fire()
     task.spawn(async () => {
       const res = await Server.RpcAsync("assistant-info", "status", {})
@@ -51,10 +54,9 @@ export default plugin.defineWindow((ctx) => {
     id: "main",
     title: "Assistant",
     render: (view) => {
-      if (!started) {
-        started = true
-        load()
-      }
+      // Load when the panel is first drawn, and again when it is drawn after a minute, so a reopened panel
+      // does not show old times.
+      if (!loading && System.Now() - loadedAt > STALE_MS) load()
       const open = (path: string) => view.Handler(() => System.OpenExternal(page(path)))
       return view.Memo("panel", `${changed.Version()}:${Server.Version()}`, () =>
         ui.col({ w: "full", pad: 16, gap: 12, fill: "bg-base" }, [
