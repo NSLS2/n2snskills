@@ -318,3 +318,16 @@ test("no part of a realistic token appears in the output", () => {
   const all = JSON.stringify(t) + L.detail(t, NOW) + L.summary(t) + L.summaryLines(t).join("") + L.countLine(t)
   for (const part of [raw, header ?? "x", payload ?? "x", sig]) assert.ok(!all.includes(part))
 })
+
+test("names that match Object.prototype keys are treated as unknown", () => {
+  const t = L.describeToken("observability", jwt({ roles: ["constructor", "toString", "__proto__"], exp: NOW / 1000 + 3600 }), NOW, NOW)
+  assert.deepEqual(t.skills, [])
+  assert.deepEqual(t.unmapped, ["constructor", "toString", "__proto__"])
+  for (const name of ["constructor", "__proto__"]) {
+    const o = L.describeToken(name, "opaque", NOW, NOW)
+    assert.equal(o.state, "present")
+    assert.equal(o.minutesLeft, undefined)
+    assert.deepEqual(o.skills, [])
+    assert.equal(L.hostCommands(name).refresh, "the helper that wrote it (refresh)")
+  }
+})

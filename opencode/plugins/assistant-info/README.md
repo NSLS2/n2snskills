@@ -57,7 +57,11 @@ version shows as `not set`.
   capability, and OpenCode asks the user to enable it the first time.
 
 It needs a router release with the app pages, and OpenCode with GUI plugin
-contract 1.22 or newer.
+contract 1.22 or newer. OpenCode's GUI plugin documentation says the browser
+build loads no third-party plugin folders, but the OpenCode 2.6.6 web UI does:
+it fetches a plugin's files from the server (`/api/plugin/gui`), and a local
+test plugin with a title-bar item and a panel loaded there on 2026-12-22, after
+the user enabled it. A later release could change that.
 
 ## Exceptions to the plugin rules
 

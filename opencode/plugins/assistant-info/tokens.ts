@@ -117,9 +117,14 @@ const HELPERS: Record<string, { refresh: string; login: string }> = {
   "slack-write-list": { refresh: "slack-token write-init", login: "slack-token login" },
 }
 
+// A name from a token or a directory can be "constructor" or "__proto__": look up own keys only.
+function own<T>(table: Record<string, T>, key: string): T | undefined {
+  return Object.hasOwn(table, key) ? table[key] : undefined
+}
+
 /** The host command that renews a token, and the one to sign in again when its session is gone. */
 export function hostCommands(name: string): { refresh: string; login: string } {
-  return HELPERS[name] ?? { refresh: "the helper that wrote it (refresh)", login: "the helper that wrote it (login)" }
+  return own(HELPERS, name) ?? { refresh: "the helper that wrote it (refresh)", login: "the helper that wrote it (login)" }
 }
 
 /** What to do when no token is visible: relaunch the sandbox, or sign in on the host. */
@@ -185,11 +190,11 @@ export function decodePayload(raw: string): Claims | undefined {
 }
 
 function mapSkills(name: string, entries: string[]): { skills: SkillUse[]; unmapped: string[] } {
-  const table = ROLE_SKILLS[name] ?? {}
+  const table = own(ROLE_SKILLS, name) ?? {}
   const skills: SkillUse[] = []
   const unmapped: string[] = []
   for (const entry of entries) {
-    const hit = table[entry]
+    const hit = own(table, entry)
     if (hit) for (const skill of hit) skills.push({ skill, via: entry })
     else if (!PLAIN_SCOPES.has(entry)) unmapped.push(entry)
   }
@@ -243,9 +248,9 @@ export function describeToken(name: string, raw: string, mtimeMs: number, nowMs:
     return { ...info, ...timeLeft(claims.exp * 1000, nowMs), expiresAt: claims.exp * 1000, lifetimeMinutes }
   }
 
-  const skill = OPAQUE_SKILLS[name]
+  const skill = own(OPAQUE_SKILLS, name)
   const info: TokenInfo = { ...base, ageMinutes, skills: skill ? [{ skill, via: "token present" }] : [] }
-  const lifetime = OPAQUE_LIFETIME_MIN[name]
+  const lifetime = own(OPAQUE_LIFETIME_MIN, name)
   if (lifetime !== undefined) {
     const expiresAt = written + lifetime * 60000
     return { ...info, ...timeLeft(expiresAt, nowMs), expiresAt, lifetimeMinutes: lifetime, estimated: true }
