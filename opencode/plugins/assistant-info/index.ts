@@ -23,20 +23,21 @@ export default Plugin.define({
   async setup(ctx) {
     if (typeof ctx.options.routerUrl !== "string" || !ctx.options.routerUrl) return
     // The requests go over the network, so keep their answers a minute (the gateway allows 10 usage calls a
-    // minute); the token files are local and read every time, so a file caught while its helper rewrites it
-    // is read again on the next refresh.
-    let remote: { at: number; hub: string; router: string; gateway: Usage } | undefined
+    // minute). The pending requests are kept too, so calls that arrive together share one set. The token
+    // files are local and read every time, so a file caught while its helper rewrites it is read again on
+    // the next refresh.
+    let remote: { at: number; answer: Promise<{ hub: string; router: string; gateway: Usage }> } | undefined
     const status = async () => {
-      const [tokens, fresh] = await Promise.all([
-        readTokens(credsRoot(process.env, process.getuid?.())),
-        remote && Date.now() - remote.at < CACHE_MS
-          ? remote
-          : Promise.all([
-              version(ctx.options.hubUrl, "/hub/api"),
-              version(ctx.options.routerUrl, "/_assistant/health"),
-              gatewayUsage(process.env, TIMEOUT_MS),
-            ]).then(([hub, router, gateway]) => (remote = { at: Date.now(), hub, router, gateway })),
-      ])
+      if (!remote || Date.now() - remote.at >= CACHE_MS)
+        remote = {
+          at: Date.now(),
+          answer: Promise.all([
+            version(ctx.options.hubUrl, "/hub/api"),
+            version(ctx.options.routerUrl, "/_assistant/health"),
+            gatewayUsage(process.env, TIMEOUT_MS),
+          ]).then(([hub, router, gateway]) => ({ hub, router, gateway })),
+        }
+      const [tokens, fresh] = await Promise.all([readTokens(credsRoot(process.env, process.getuid?.())), remote.answer])
       return {
         tokens: tokens.map((t) => ({ name: t.name, state: t.state, left: leftLabel(t), access: accessItems(t).join(", ") || summary(t) })),
         hub: fresh.hub,
