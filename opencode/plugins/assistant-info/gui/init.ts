@@ -60,7 +60,7 @@ export default plugin.defineWindow((ctx) => {
       if (!loading && System.Now() - loadedAt > STALE_MS) load()
       const open = (path: string) => view.Handler(() => System.OpenExternal(page(path)))
       return view.Memo("panel", `${changed.Version()}:${Server.Version()}`, () =>
-        ui.col({ w: "full", pad: 16, gap: 12, fill: "bg-base" }, [
+        ui.col({ w: "full", h: "full", scrollY: true, pad: 16, gap: 12, fill: "bg-base" }, [
           ui.row({ gap: 8 }, [
             ui.button({ text: "Server", onPress: open("/_assistant/server") }),
             ui.button({ text: "Connections", onPress: open("/_assistant/connections") }),
