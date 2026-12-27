@@ -1,0 +1,102 @@
+// Run: node --test usage.test.ts   (Node 22.18 or newer strips the types itself)
+// The gateway, its answers and the token are made up; fetch is replaced, so nothing leaves the machine.
+import assert from "node:assert/strict"
+import { mkdtemp, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { test } from "node:test"
+import { describeUsage, gatewayUsage } from "./usage.ts"
+
+const ANSWER = {
+  caller: { id: "00000000-0000-0000-0000-000000000000", name: "Alice Example", type: "user" },
+  tier: "default",
+  day: { limit: 5_000_000, used: 1_250_000, resets: "2026-11-20T00:00:00Z" },
+  month: { limit: 50_000_000, used: null, resets: "2026-12-01T00:00:00Z" },
+  models: null,
+  as_of: null,
+  note: "Usage is a few minutes behind.",
+}
+
+test("describeUsage gives the tier, use of each period and the note", () => {
+  assert.deepEqual(describeUsage(ANSWER), {
+    tier: "default",
+    day: "1.3M of 5M (25%)",
+    month: "50M limit, use not known",
+    note: "Usage is a few minutes behind.",
+  })
+})
+
+test("describeUsage copes with odd answers", () => {
+  assert.equal(describeUsage(null).tier, "")
+  assert.equal(describeUsage([]).note, "the gateway's answer is not readable")
+  const odd = describeUsage({ tier: "x\u001b[31m", day: { limit: -1 }, month: { limit: 10, used: 50 } })
+  assert.equal(odd.tier, "x [31m")
+  assert.equal(odd.day, "unknown")
+  assert.equal(odd.month, "50 of 10 (100%)")
+})
+
+async function withGateway(
+  answer: (url: string, init: RequestInit) => Response | Promise<Response>,
+  run: (env: Record<string, string>, calls: { url: string; auth: string | null }[]) => Promise<void>,
+) {
+  const dir = await mkdtemp(join(tmpdir(), "usage-"))
+  const file = join(dir, "token")
+  await writeFile(file, "header.payload.signature\n")
+  const calls: { url: string; auth: string | null }[] = []
+  const real = globalThis.fetch
+  globalThis.fetch = (async (url: string, init: RequestInit) => {
+    calls.push({ url: String(url), auth: new Headers(init.headers).get("authorization") })
+    return answer(String(url), init)
+  }) as typeof fetch
+  try {
+    await run({ AIFAPIM_HOST: "gateway.example.org", AIFAPIM_TOKEN_FILE: file }, calls)
+  } finally {
+    globalThis.fetch = real
+    await rm(dir, { recursive: true })
+  }
+}
+
+test("gatewayUsage asks /usage/me on the session's gateway with its own token, and returns no token", async () => {
+  await withGateway(
+    () => Response.json(ANSWER),
+    async (env, calls) => {
+      const usage = await gatewayUsage(env, 1000)
+      assert.deepEqual(calls, [{ url: "https://gateway.example.org/usage/me", auth: "Bearer header.payload.signature" }])
+      assert.equal(usage.tier, "default")
+      assert.ok(!JSON.stringify(usage).includes("payload"))
+    },
+  )
+})
+
+test("gatewayUsage refuses a host that is not a plain host name, and a missing token", async () => {
+  await withGateway(
+    () => Response.json(ANSWER),
+    async (env, calls) => {
+      for (const host of ["", "evil.example.org/path", "user@gateway.example.org", "https://gateway.example.org"])
+        assert.equal((await gatewayUsage({ ...env, AIFAPIM_HOST: host }, 1000)).note, "no AI gateway is set for this session")
+      assert.equal((await gatewayUsage({ AIFAPIM_HOST: "gateway.example.org" }, 1000)).note, "no AI gateway token in this session")
+      assert.equal(
+        (await gatewayUsage({ ...env, AIFAPIM_TOKEN_FILE: "/nonexistent/token" }, 1000)).note,
+        "no AI gateway token in this session",
+      )
+      assert.equal(calls.length, 0)
+    },
+  )
+})
+
+test("gatewayUsage says why when the gateway refuses or fails", async () => {
+  await withGateway(
+    () => new Response("", { status: 429 }),
+    async (env) => assert.equal((await gatewayUsage(env, 1000)).note, "asked too often; try again in a minute"),
+  )
+  await withGateway(
+    () => new Response("", { status: 401 }),
+    async (env) => assert.equal((await gatewayUsage(env, 1000)).note, "not available (HTTP 401)"),
+  )
+  await withGateway(
+    () => {
+      throw new TypeError("redirect")
+    },
+    async (env) => assert.equal((await gatewayUsage(env, 1000)).note, "not available"),
+  )
+})

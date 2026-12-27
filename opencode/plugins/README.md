@@ -63,8 +63,11 @@ the change advisory board.
 - **`assistant-info`, rule 4 (no connections).** To show the versions of the
   NSLS-II Assistant router and JupyterHub, its server part asks
   `{routerUrl}/_assistant/health` and `{hubUrl}/hub/api`, at the addresses in
-  its options, and nothing else. It does nothing without the `routerUrl`
-  option, which only the Assistant's configuration sets.
+  its options. To show the user's own token quota and use, it asks
+  `https://$AIFAPIM_HOST/usage/me` with the session's own gateway token, the
+  gateway and token its model requests already use. Nothing else. It does
+  nothing without the `routerUrl` option, which only the Assistant's
+  configuration sets.
 - **`assistant-info`, rule 3 (no dependencies).** It imports
   `@opencode/plugin`, `@opencode/plugin/rpc` and `@opencode/ui`, which OpenCode
   provides to plugins (the GUI plugin API needs them); nothing is installed.

@@ -1,6 +1,7 @@
 import { Plugin } from "@opencode/plugin"
 import { AssistantInfo } from "./rpc.ts"
 import { accessItems, clean, credsRoot, leftLabel, readTokens, summary } from "./tokens.ts"
+import { gatewayUsage, type Usage } from "./usage.ts"
 
 const CACHE_MS = 60_000
 const TIMEOUT_MS = 4_000
@@ -21,22 +22,26 @@ export default Plugin.define({
   id: "assistant-info",
   async setup(ctx) {
     if (typeof ctx.options.routerUrl !== "string" || !ctx.options.routerUrl) return
-    // The version requests go over the network, so keep their answers a minute; the token files are local and
-    // read every time, so a file caught while its helper rewrites it is read again on the next refresh.
-    let versions: { at: number; hub: string; router: string } | undefined
+    // The requests go over the network, so keep their answers a minute (the gateway allows 10 usage calls a
+    // minute); the token files are local and read every time, so a file caught while its helper rewrites it
+    // is read again on the next refresh.
+    let remote: { at: number; hub: string; router: string; gateway: Usage } | undefined
     const status = async () => {
       const [tokens, fresh] = await Promise.all([
         readTokens(credsRoot(process.env, process.getuid?.())),
-        versions && Date.now() - versions.at < CACHE_MS
-          ? versions
-          : Promise.all([version(ctx.options.hubUrl, "/hub/api"), version(ctx.options.routerUrl, "/_assistant/health")]).then(
-              ([hub, router]) => (versions = { at: Date.now(), hub, router }),
-            ),
+        remote && Date.now() - remote.at < CACHE_MS
+          ? remote
+          : Promise.all([
+              version(ctx.options.hubUrl, "/hub/api"),
+              version(ctx.options.routerUrl, "/_assistant/health"),
+              gatewayUsage(process.env, TIMEOUT_MS),
+            ]).then(([hub, router, gateway]) => (remote = { at: Date.now(), hub, router, gateway })),
       ])
       return {
         tokens: tokens.map((t) => ({ name: t.name, state: t.state, left: leftLabel(t), access: accessItems(t).join(", ") || summary(t) })),
         hub: fresh.hub,
         router: fresh.router,
+        gateway: fresh.gateway,
       }
     }
     const registration = await ctx.rpc.register(AssistantInfo, { status: status as never })

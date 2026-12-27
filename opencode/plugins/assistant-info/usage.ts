@@ -1,0 +1,63 @@
+// The caller's own AI gateway quota and usage, from the gateway's GET /usage/me. Tested by `node --test usage.test.ts`.
+//
+// The request goes only to https://$AIFAPIM_HOST, the gateway the session's model requests use, with the
+// session's own gateway token ($AIFAPIM_TOKEN_FILE). The token is read for the request and never returned,
+// logged or kept. Every text in the answer is cleaned and cut before it is shown.
+import { clean, readSmall } from "./tokens.ts"
+
+/** Short texts for the panel. `tier` is empty when the gateway gave no answer; `note` then says why. */
+export type Usage = { tier: string; day: string; month: string; note: string }
+
+// A host name with an optional port: nothing that could add a path, a user or another scheme.
+const HOST = /^[A-Za-z0-9.-]+(:\d{1,5})?$/
+
+const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 })
+
+function count(n: unknown): n is number {
+  return typeof n === "number" && Number.isFinite(n) && n >= 0
+}
+
+function period(value: unknown): string {
+  const { limit, used } = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>
+  if (!count(limit)) return "unknown"
+  if (!count(used)) return `${compact.format(limit)} limit, use not known`
+  const percent = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 100
+  return `${compact.format(used)} of ${compact.format(limit)} (${percent}%)`
+}
+
+function unavailable(note: string): Usage {
+  return { tier: "", day: "", month: "", note }
+}
+
+/** The panel's texts from a /usage/me answer. */
+export function describeUsage(body: unknown): Usage {
+  if (typeof body !== "object" || body === null || Array.isArray(body)) return unavailable("the gateway's answer is not readable")
+  const b = body as Record<string, unknown>
+  return {
+    tier: typeof b.tier === "string" && b.tier ? clean(b.tier, 32) : "unknown",
+    day: period(b.day),
+    month: period(b.month),
+    note: typeof b.note === "string" ? clean(b.note, 200) : "",
+  }
+}
+
+/** Ask the gateway for the session's own quota and usage. */
+export async function gatewayUsage(env: Record<string, string | undefined>, timeoutMs: number): Promise<Usage> {
+  const host = (env.AIFAPIM_HOST ?? "").trim()
+  if (!HOST.test(host)) return unavailable("no AI gateway is set for this session")
+  const file = env.AIFAPIM_TOKEN_FILE ? await readSmall(env.AIFAPIM_TOKEN_FILE) : undefined
+  const token = file && "text" in file ? file.text.trim() : ""
+  if (!token) return unavailable("no AI gateway token in this session")
+  try {
+    const res = await fetch(`https://${host}/usage/me`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(timeoutMs),
+      redirect: "error",
+    })
+    if (res.status === 429) return unavailable("asked too often; try again in a minute")
+    if (!res.ok) return unavailable(`not available (HTTP ${res.status})`)
+    return describeUsage(await res.json())
+  } catch {
+    return unavailable("not available")
+  }
+}

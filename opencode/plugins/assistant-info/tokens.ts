@@ -267,11 +267,11 @@ export function describeToken(name: string, raw: string, mtimeMs: number, nowMs:
   return info
 }
 
-type ReadResult = { text: string; mtimeMs: number } | { missing: true } | { problem: string }
+export type ReadResult = { text: string; mtimeMs: number } | { missing: true } | { problem: string }
 
 // Open without following a symlink and without blocking on a FIFO, check the open file (not the
 // path), and never read more than the limit.
-async function readSmall(path: string): Promise<ReadResult> {
+export async function readSmall(path: string): Promise<ReadResult> {
   let fh
   try {
     fh = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)

@@ -2,7 +2,8 @@ import plugin from "@opencode/plugin"
 import ui from "@opencode/ui"
 
 type Row = { name: string; state: string; left: string; access: string }
-type Status = { tokens: Row[]; hub: string; router: string }
+type Usage = { tier: string; day: string; month: string; note: string }
+type Status = { tokens: Row[]; hub: string; router: string; gateway: Usage }
 
 const STALE_MS = 60_000
 
@@ -71,6 +72,16 @@ export default plugin.defineWindow((ctx) => {
           ui.text(`OpenCode ${Server.Version() ?? "unknown"}`),
           ui.text(`Router ${status?.router ?? "…"}`),
           ui.text(`JupyterHub ${status?.hub ?? "…"}`),
+          ui.divider(),
+          ui.text("AI gateway", { weight: "semibold" }),
+          ...(status?.gateway.tier
+            ? [
+                ui.text(`Tier ${status.gateway.tier}`),
+                ui.text(`Today ${status.gateway.day}`),
+                ui.text(`This month ${status.gateway.month}`),
+              ]
+            : [ui.text(status ? "Usage not available" : "…")]),
+          ...(status?.gateway.note ? [ui.text(status.gateway.note, { w: "full", wrap: true, size: 12, color: "text-weak" })] : []),
           ui.divider(),
           ui.text("Tokens", { weight: "semibold" }),
           ...(error ? [ui.text(error, { color: "status-danger" })] : []),
