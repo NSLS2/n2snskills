@@ -1,0 +1,31 @@
+import { Rpc } from "@opencode/plugin/rpc"
+
+const strings = { type: "string" } as const
+
+export const AssistantInfo = Rpc.define({
+  id: "assistant-info",
+  methods: {
+    status: {
+      input: { type: "object", additionalProperties: false },
+      output: {
+        type: "object",
+        properties: {
+          tokens: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: { name: strings, state: strings, left: strings, access: strings },
+              required: ["name", "state", "left", "access"],
+              additionalProperties: false,
+            },
+          },
+          hub: strings,
+          router: strings,
+        },
+        required: ["tokens", "hub", "router"],
+        additionalProperties: false,
+      },
+    },
+  },
+  events: {},
+})

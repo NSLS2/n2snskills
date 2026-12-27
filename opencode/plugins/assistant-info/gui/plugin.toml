@@ -1,0 +1,7 @@
+id = "assistant-info"
+name = "Assistant info"
+version = "0.0.1"
+contract = "1.22"
+entry = "init.ts"
+description = "Experimental: tokens, versions and links for the NSLS-II Assistant"
+capabilities = ["server-rpc"]

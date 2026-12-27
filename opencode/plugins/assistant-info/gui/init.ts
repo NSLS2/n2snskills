@@ -1,0 +1,108 @@
+import plugin from "@opencode/plugin"
+import ui from "@opencode/ui"
+
+type Row = { name: string; state: string; left: string; access: string }
+type Status = { tokens: Row[]; hub: string; router: string }
+
+const CONNECTIONS = ["github", "slack", "m365"]
+
+const INK: Record<string, string> = { ok: "status-success", soon: "status-warning", expired: "status-danger", bad: "status-danger", empty: "status-danger" }
+
+function rows(status: Status | undefined): Row[] {
+  if (!status) return []
+  const missing = CONNECTIONS.filter((name) => !status.tokens.some((t) => t.name === name))
+  return [...status.tokens, ...missing.map((name) => ({ name, state: "empty", left: "not connected", access: "" }))]
+}
+
+export default plugin.defineWindow((ctx) => {
+  const Layout = ctx.GetService("Layout")
+  const Server = ctx.GetService("Server")
+  const System = ctx.GetService("System")
+  const Theme = ctx.GetService("Theme")
+  const changed = ctx.CreateSignal()
+  const routerUrl = typeof ctx.options.routerUrl === "string" ? ctx.options.routerUrl.replace(/\/+$/, "") : ""
+  if (!routerUrl) return
+  let status: Status | undefined
+  let error = ""
+  let loading = false
+  let started = false
+
+  const page = (path: string) => {
+    const scheme = Theme.Scheme()
+    return routerUrl + path + (scheme === "light" || scheme === "dark" ? `?scheme=${scheme}` : "")
+  }
+
+  const load = () => {
+    loading = true
+    changed.Fire()
+    task.spawn(async () => {
+      const res = await Server.RpcAsync("assistant-info", "status", {})
+      loading = false
+      if (res.ok) {
+        const body = res.json as { output?: Status }
+        status = body.output
+        error = status ? "" : "The status call returned nothing"
+      } else error = res.error ?? "The status call failed"
+      changed.Fire()
+    })
+  }
+
+  ctx.AddPanel({
+    id: "main",
+    title: "Assistant",
+    render: (view) => {
+      if (!started) {
+        started = true
+        load()
+      }
+      const open = (path: string) => view.Handler(() => System.OpenExternal(page(path)))
+      return view.Memo("panel", `${changed.Version()}:${Server.Version()}`, () =>
+        ui.col({ w: "full", pad: 16, gap: 12, fill: "bg-base" }, [
+          ui.row({ gap: 8 }, [
+            ui.button({ text: "Server", onPress: open("/_assistant/app/server") }),
+            ui.button({ text: "Connections", onPress: open("/_assistant/app/connections") }),
+            ui.button({ text: "Home", onPress: open("/_assistant/app/") }),
+            ui.button({ text: "Refresh", loading, onPress: view.Handler(load) }),
+          ]),
+          ui.divider(),
+          ui.text("Versions", { weight: "semibold" }),
+          ui.text(`OpenCode ${Server.Version() ?? "unknown"}`),
+          ui.text(`Router ${status?.router ?? "…"}`),
+          ui.text(`JupyterHub ${status?.hub ?? "…"}`),
+          ui.divider(),
+          ui.text("Tokens", { weight: "semibold" }),
+          ...(error ? [ui.text(error, { color: "status-danger" })] : []),
+          ...rows(status).map((t) =>
+            ui.col({ w: "full", gap: 2 }, [
+              ui.row({ gap: 8, align: "center" }, [
+                ui.text(t.name, { weight: "semibold" }),
+                ui.text(t.left, { color: INK[t.state] ?? "text-weak" }),
+              ]),
+              ...(t.access ? [ui.text(t.access, { w: "full", wrap: true, size: 12, color: "text-weak" })] : []),
+            ]),
+          ),
+          ...(status && !rows(status).length ? [ui.text("No tokens found", { color: "text-weak" })] : []),
+        ]),
+      )
+    },
+  })
+
+  ctx.AddCommand({
+    id: "info",
+    title: "Assistant: show tokens and versions",
+    slash: { name: "assistant" },
+    run: () => Layout.OpenPanel("main"),
+  })
+
+  ctx.AddTitlebarItem({
+    id: "home-btn",
+    show: () => ({ label: "Assistant", title: "Open the assistant page", icon: "home" }),
+    run: () => System.OpenExternal(page("/_assistant/app/")),
+  })
+
+  ctx.AddTitlebarItem({
+    id: "connections-btn",
+    show: () => ({ label: "Connections", title: "Open the connections page", icon: "connections" }),
+    run: () => System.OpenExternal(page("/_assistant/app/connections")),
+  })
+})

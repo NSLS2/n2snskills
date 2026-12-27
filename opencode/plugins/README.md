@@ -60,3 +60,12 @@ the change advisory board.
   client and the gateway API's scope. The gateway hosts the token may go to come
   from the site file (`AIFAPIM_GATEWAY_HOSTS`), which no user setting can
   change. Nothing is overridable from the environment. No secret is built in.
+- **`assistant-info`, rule 4 (no connections).** To show the versions of the
+  NSLS-II Assistant router and JupyterHub, its server part asks
+  `{routerUrl}/_assistant/health` and `{hubUrl}/hub/api`, at the addresses in
+  its options, and nothing else. It does nothing without the `routerUrl`
+  option, which only the Assistant's configuration sets.
+- **`assistant-info`, rule 3 (no dependencies).** It imports
+  `@opencode/plugin`, `@opencode/plugin/rpc` and `@opencode/ui`, which OpenCode
+  provides to plugins (the GUI plugin API needs them); nothing is installed.
+  Its `package.json` holds `exports` for the server, RPC and GUI parts.

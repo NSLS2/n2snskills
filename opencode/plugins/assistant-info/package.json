@@ -1,0 +1,10 @@
+{
+  "name": "assistant-info",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts",
+    "./rpc": "./rpc.ts",
+    "./gui-experimental": "./gui/plugin.toml"
+  }
+}
