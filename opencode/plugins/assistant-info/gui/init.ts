@@ -21,6 +21,7 @@ export default plugin.defineWindow((ctx) => {
   const Layout = ctx.GetService("Layout")
   const Server = ctx.GetService("Server")
   const System = ctx.GetService("System")
+  const App = ctx.GetService("App")
   const Theme = ctx.GetService("Theme")
   const changed = ctx.CreateSignal()
   const routerUrl = typeof ctx.options.routerUrl === "string" ? ctx.options.routerUrl.replace(/\/+$/, "") : ""
@@ -29,6 +30,15 @@ export default plugin.defineWindow((ctx) => {
   let error = ""
   let loading = false
   let loadedAt = 0
+  let visible = true
+  let stopped = false
+
+  App.VisibilityChanged.Connect((shown: boolean) => {
+    visible = shown
+  })
+  ctx.Disposing.Connect(() => {
+    stopped = true
+  })
 
   const page = (path: string) => {
     const scheme = Theme.Scheme()
@@ -50,6 +60,13 @@ export default plugin.defineWindow((ctx) => {
       changed.Fire()
     })
   }
+
+  task.spawn(async () => {
+    while (!stopped) {
+      await task.wait(STALE_MS / 1000)
+      if (!stopped && visible && !loading && Layout.PanelState("main") === "visible") load()
+    }
+  })
 
   ctx.AddPanel({
     id: "main",

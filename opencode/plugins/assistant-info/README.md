@@ -51,18 +51,19 @@ version shows as `not set`.
 - **GUI part** (`gui/`): an **Assistant** panel and the `/assistant` command
   that opens it, with buttons **Server**, **Connections** and **Home**, which
   open `{routerUrl}/_assistant/server`, `/_assistant/connections` and `/` in a
-  new window, and **Refresh**. The panel reloads when it is drawn more than a
-  minute after its last load. Two title-bar buttons, **Assistant** and
-  **Connections**, open the same pages. In the installed app (PWA) window the
-  router moves these pages to their app versions under `/_assistant/app/`; in
-  a browser tab it leaves them alone. The plugin cannot tell the two apart
-  itself. Each link carries OpenCode's colour scheme setting, read when the
-  button is pressed: `?scheme=light`, `?scheme=dark`, or `?scheme=system`,
-  which clears the router's remembered scheme so the page follows the system
-  again. The panel's **AI gateway** section shows the tier and today's and this
-  month's use against the limits; the gateway's figures are a few minutes
-  behind. The GUI asks only for the `server-rpc` capability, and OpenCode asks
-  the user to enable it the first time.
+  new window, and **Refresh**. The panel reloads about once a minute while it
+  is on screen (not while it is hidden or the window is minimised), and when
+  it is drawn more than a minute after its last load. Two title-bar buttons,
+  **Assistant** and **Connections**, open the same pages. In the installed app
+  (PWA) window the router moves these pages to their app versions under
+  `/_assistant/app/`; in a browser tab it leaves them alone. The plugin cannot
+  tell the two apart itself. Each link carries OpenCode's colour scheme
+  setting, read when the button is pressed: `?scheme=light`, `?scheme=dark`,
+  or `?scheme=system`, which clears the router's remembered scheme so the page
+  follows the system again. The panel's **AI gateway** section shows the tier
+  and today's and this month's use against the limits; the gateway's figures
+  are a few minutes behind. The GUI asks only for the `server-rpc` capability,
+  and OpenCode asks the user to enable it the first time.
 
 It needs a router release with the app pages, a gateway release with
 `GET /usage/me` (without it the section says usage is not available), and
