@@ -49,7 +49,18 @@ export default plugin.defineWindow((ctx) => {
   let loadedAt = 0
   let visible = true
   let stopped = false
+  // The window talks to the server of the session it shows, so what was read belongs to that server only.
+  let server = App.Route().server ?? ""
 
+  App.RouteChanged.Connect((route) => {
+    const next = route.server ?? ""
+    if (next === server) return
+    server = next
+    status = undefined
+    error = ""
+    loadedAt = 0
+    changed.Fire()
+  })
   App.VisibilityChanged.Connect((shown: boolean) => {
     visible = shown
   })
@@ -63,12 +74,17 @@ export default plugin.defineWindow((ctx) => {
   }
 
   const load = () => {
+    const key = server
     loading = true
     loadedAt = System.Now()
     changed.Fire()
     task.spawn(async () => {
-      const res = await Server.RpcAsync("assistant-info", "status", {})
+      const res = await Server.RpcAsync("assistant-info", "status", {}, key ? { server: key } : undefined)
       loading = false
+      if (key !== server) {
+        changed.Fire()
+        return
+      }
       if (res.ok) {
         const body = res.json as { output?: Status }
         status = body.output
@@ -93,7 +109,7 @@ export default plugin.defineWindow((ctx) => {
       // does not show old times.
       if (!loading && System.Now() - loadedAt > STALE_MS) load()
       const open = (path: string) => view.Handler(() => System.OpenExternal(page(path)))
-      return view.Memo("panel", `${changed.Version()}:${Server.Version()}`, () =>
+      return view.Memo("panel", `${changed.Version()}:${server}:${Server.Version()}`, () =>
         ui.col({ w: "full", h: "full", scrollY: true, pad: 16, gap: 12, fill: "bg-base" }, [
           ui.row({ gap: 8 }, [
             ...(assistant
