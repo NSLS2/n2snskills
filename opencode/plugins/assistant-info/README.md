@@ -62,10 +62,12 @@ Assistant mode (see above).
   `$AIFAPIM_TOKEN_FILE`, sent only there). The gateway's quota counts prompt
   and completion tokens only, so Claude cache reads and writes do not count
   against it. The figure and the percentage come from the gateway's
-  `quota_used`, or from `used` when a gateway sends no `quota_used`; when
-  `used` (every token, cache included) is more than twice `quota_used`, a
-  second line under the row shows it as "processed incl. cache". It keeps
-  those three answers for 60 s; the token files are read on every call.
+  `quota_used`, or from `used` when a gateway sends no `quota_used`. A second
+  line under the row shows the cache reads and writes from the answer's
+  `tokens` ("Cache 125.7M read, 9.5M write"); a gateway that sends no `tokens`
+  but a `used` more than twice `quota_used` gets "processed incl. cache"
+  instead. It keeps those three answers for 60 s; the token files are read on
+  every call.
 - **GUI part** (`gui/`): an **Assistant** panel and the `/assistant` command
   that opens it, with buttons **Server**, **Connections** and **Home**, which
   open `{routerUrl}/_assistant/server`, `/_assistant/connections` and `/` in a
@@ -85,8 +87,8 @@ Assistant mode (see above).
 
 - **TUI part** (`tui.tsx`): a sidebar panel for the terminal UI with the
   OpenCode version, the AI gateway use (tier, today and this month, the share
-  used coloured green below 50%, amber up to 75%, red above, and the total
-  processed when the cache makes it much larger) and the token
+  used coloured green below 50%, amber up to 75%, red above, and the cache reads
+  and writes) and the token
   rows with the time left. It has none of the Assistant's pages or buttons.
   It reads the token files and asks the gateway itself once a minute, in the
   process that runs the terminal UI, so it needs no server RPC. With no

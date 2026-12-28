@@ -127,7 +127,7 @@ export default Plugin.define({
       ],
     }))
 
-    function Field(props: { label: string; value: string; percent?: number; processed?: string }) {
+    function Field(props: { label: string; value: string; percent?: number; cache?: string }) {
       const l = () => level(props.percent)
       return (
         <box flexDirection="column">
@@ -138,8 +138,8 @@ export default Plugin.define({
               <text fg={color[l()!]}>{`(${props.percent}%)`}</text>
             </Show>
           </box>
-          <Show when={props.processed}>
-            <text fg={color.muted}>{`  ${props.processed}`}</text>
+          <Show when={props.cache}>
+            <text fg={color.muted}>{`  ${props.cache}`}</text>
           </Show>
         </box>
       )
@@ -154,8 +154,8 @@ export default Plugin.define({
           </text>
           <Show when={u().tier} fallback={<text fg={color.muted}>Usage not available</text>}>
             <Field label="Tier" value={u().tier} />
-            <Field label="Today" value={u().day} percent={u().dayPercent} processed={u().dayProcessed} />
-            <Field label="This month" value={u().month} percent={u().monthPercent} processed={u().monthProcessed} />
+            <Field label="Today" value={u().day} percent={u().dayPercent} cache={u().dayCache} />
+            <Field label="This month" value={u().month} percent={u().monthPercent} cache={u().monthCache} />
           </Show>
           <For each={wrap(u().tier ? USAGE_NOTE : u().note, NOTE_CHARS)}>{(line) => <text fg={color.muted}>{line}</text>}</For>
         </box>

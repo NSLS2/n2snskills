@@ -13,8 +13,8 @@ export type Usage = {
   note: string
   dayPercent?: number
   monthPercent?: number
-  dayProcessed?: string
-  monthProcessed?: string
+  dayCache?: string
+  monthCache?: string
 }
 
 // A host name (letters, digits, dot, hyphen, underscore) or a bracketed IPv6 address, with an optional port:
@@ -39,16 +39,25 @@ function count(n: unknown): n is number {
 // token, Claude cache reads and writes included. The text and the percentage come from `quota_used`, or from `used`
 // when the gateway does not send `quota_used` (an older gateway, where `used` was the same number). A `quota_used`
 // that is present is never replaced by `used`, so a heavy cache user does not show as over quota.
-// `processed` says how much `used` is when it is more than twice what counts.
-function period(value: unknown): { text: string; percent?: number; processed?: string } {
+// `cache` shows the cache reads and writes from `tokens`; without `tokens` it says how much `used` is when that is
+// more than twice what counts.
+function period(value: unknown): { text: string; percent?: number; cache?: string } {
   const v = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>
   const { limit, used } = v
   if (!count(limit)) return { text: "unknown" }
   const figure = "quota_used" in v ? v.quota_used : used
   if (!count(figure)) return { text: `${compact.format(limit)} limit, use not known` }
   const percent = limit > 0 ? Math.min(100, Math.round((figure / limit) * 100)) : 100
-  const processed = "quota_used" in v && count(used) && used > 2 * figure ? `${compact.format(used)} processed incl. cache` : undefined
-  return { text: `${compact.format(figure)} of ${compact.format(limit)}`, percent, ...(processed && { processed }) }
+  const t = (typeof v.tokens === "object" && v.tokens !== null ? v.tokens : {}) as Record<string, unknown>
+  const read = count(t.cache_read) ? t.cache_read : 0
+  const write = count(t.cache_write) ? t.cache_write : 0
+  const cache =
+    read + write > 0
+      ? `Cache ${compact.format(read)} read, ${compact.format(write)} write`
+      : !("tokens" in v) && "quota_used" in v && count(used) && used > 2 * figure
+        ? `${compact.format(used)} processed incl. cache`
+        : undefined
+  return { text: `${compact.format(figure)} of ${compact.format(limit)}`, percent, ...(cache && { cache }) }
 }
 
 function unavailable(note: string): Usage {
@@ -68,8 +77,8 @@ export function describeUsage(body: unknown): Usage {
     note: typeof b.note === "string" ? clean(b.note, 400) : "",
     ...(day.percent !== undefined && { dayPercent: day.percent }),
     ...(month.percent !== undefined && { monthPercent: month.percent }),
-    ...(day.processed && { dayProcessed: day.processed }),
-    ...(month.processed && { monthProcessed: month.processed }),
+    ...(day.cache && { dayCache: day.cache }),
+    ...(month.cache && { monthCache: month.cache }),
   }
 }
 

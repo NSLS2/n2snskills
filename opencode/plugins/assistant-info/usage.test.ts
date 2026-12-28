@@ -43,7 +43,17 @@ test("describeUsage takes the text and the percentage from quota_used, not used"
   assert.equal(u.day, "9.4M of 250M")
   assert.equal(u.dayPercent, 4)
   assert.equal(level(u.dayPercent), "ok")
-  assert.equal(u.dayProcessed, "1.8B processed incl. cache")
+  assert.equal(u.dayCache, "1.8B processed incl. cache")
+})
+
+test("describeUsage shows the cache reads and writes from tokens", () => {
+  const tokens = { input: 14_695, cache_read: 125_722_171, cache_write: 9_499_706, output: 307_817 }
+  const u = periods({ limit: 250_000_000, used: 135_544_389, quota_used: 322_512, tokens })
+  assert.equal(u.dayCache, "Cache 125.7M read, 9.5M write")
+  assert.equal(periods({ limit: 100, used: 10, quota_used: 10, tokens: { cache_read: 0, cache_write: 0 } }).dayCache, undefined)
+  assert.equal(periods({ limit: 100, used: 10, quota_used: 10, tokens: { cache_read: "x", cache_write: 7 } }).dayCache, "Cache 0 read, 7 write")
+  // with tokens present, no total is guessed from used
+  assert.equal(periods({ limit: 100, used: 1000, quota_used: 10, tokens: { input: 10 } }).dayCache, undefined)
 })
 
 test("describeUsage with used far above the limit stays ok when quota_used is small", () => {
@@ -53,16 +63,16 @@ test("describeUsage with used far above the limit stays ok when quota_used is sm
 })
 
 test("describeUsage shows no processed line unless used is more than twice quota_used", () => {
-  assert.equal(periods({ limit: 100, used: 20, quota_used: 10 }).dayProcessed, undefined)
-  assert.equal(periods({ limit: 100, used: 21, quota_used: 10 }).dayProcessed, "21 processed incl. cache")
-  assert.equal(periods({ limit: 100, used: null, quota_used: 10 }).dayProcessed, undefined)
+  assert.equal(periods({ limit: 100, used: 20, quota_used: 10 }).dayCache, undefined)
+  assert.equal(periods({ limit: 100, used: 21, quota_used: 10 }).dayCache, "21 processed incl. cache")
+  assert.equal(periods({ limit: 100, used: null, quota_used: 10 }).dayCache, undefined)
 })
 
 test("describeUsage falls back to used when the gateway sends no quota_used", () => {
   const u = periods({ limit: 250_000_000, used: 62_500_000 })
   assert.equal(u.day, "62.5M of 250M")
   assert.equal(u.dayPercent, 25)
-  assert.equal(u.dayProcessed, undefined)
+  assert.equal(u.dayCache, undefined)
 })
 
 test("describeUsage never draws a percentage from used when quota_used is present but unusable", () => {
@@ -70,7 +80,7 @@ test("describeUsage never draws a percentage from used when quota_used is presen
     const u = periods({ limit: 100, used: 50, quota_used })
     assert.equal(u.day, "100 limit, use not known")
     assert.equal(u.dayPercent, undefined)
-    assert.equal(u.dayProcessed, undefined)
+    assert.equal(u.dayCache, undefined)
   }
 })
 
