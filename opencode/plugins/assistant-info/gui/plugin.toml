@@ -1,9 +1,9 @@
 id = "assistant-info"
-name = "NSLS-II Assistant info"
+name = "NSLS-II OpenCode Plugin"
 version = "0.0.4"
 contract = "1.22"
 entry = "init.ts"
-description = "From NSLS-II (NSLS2/n2snskills, reviewed by the DSSI change advisory board). Experimental: tokens, AI gateway use, versions and links for the NSLS-II Assistant"
+description = "Plugin for NSLS-II specific information."
 authors = ["NSLS-II DSSI"]
 homepage = "https://github.com/NSLS2/n2snskills/tree/main/opencode/plugins/assistant-info"
 license = "BSD-3-Clause"
