@@ -7,6 +7,7 @@
 // minute, and never shows or keeps a token. The Assistant's own pages and buttons are in the GUI part.
 import { Plugin } from "@opencode/plugin/tui"
 import { TextAttributes, type RGBA } from "@opentui/core"
+import { join } from "node:path"
 import { createSignal, For, Show } from "solid-js"
 import { credsRoot, leftLabel, readTokens, type State, type TokenInfo } from "./tokens.ts"
 import { gatewayUsage, level, USAGE_NOTE, type Usage } from "./usage.ts"
@@ -53,7 +54,7 @@ export default Plugin.define({
     const refresh = (): Promise<void> => {
       running ??= (async () => {
         try {
-          const [list, usage] = await Promise.all([readTokens(root), gatewayUsage(process.env, TIMEOUT_MS)])
+          const [list, usage] = await Promise.all([readTokens(root), gatewayUsage(process.env, TIMEOUT_MS, root && join(root, "aifapim", "token"))])
           setTokens(list)
           setGateway(usage)
         } catch {

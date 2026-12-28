@@ -82,6 +82,18 @@ test("gatewayUsage accepts host names with an underscore or a port, and a bracke
   )
 })
 
+test("gatewayUsage uses the fallback token file when AIFAPIM_TOKEN_FILE is not set", async () => {
+  await withGateway(
+    () => Response.json(ANSWER),
+    async (env, calls) => {
+      const { AIFAPIM_TOKEN_FILE: file, ...rest } = env
+      assert.equal(await gatewayUsage(rest, 1000), undefined)
+      assert.equal((await gatewayUsage(rest, 1000, file))?.tier, "default")
+      assert.equal(calls.length, 1)
+    },
+  )
+})
+
 test("gatewayUsage refuses a host that is not a plain host name, and returns nothing without a token", async () => {
   await withGateway(
     () => Response.json(ANSWER),

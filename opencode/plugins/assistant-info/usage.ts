@@ -62,9 +62,17 @@ async function errorCode(res: Response): Promise<unknown> {
   }
 }
 
-/** Ask the gateway for the session's own quota and usage. Undefined when the session has no gateway token. */
-export async function gatewayUsage(env: Record<string, string | undefined>, timeoutMs: number): Promise<Usage | undefined> {
-  const file = env.AIFAPIM_TOKEN_FILE ? await readSmall(env.AIFAPIM_TOKEN_FILE) : undefined
+/**
+ * Ask the gateway for the session's own quota and usage. Undefined when the session has no gateway token. The
+ * token is $AIFAPIM_TOKEN_FILE, or `fallbackFile` (the aifapim token under the creds directory) when that is not set.
+ */
+export async function gatewayUsage(
+  env: Record<string, string | undefined>,
+  timeoutMs: number,
+  fallbackFile?: string,
+): Promise<Usage | undefined> {
+  const path = env.AIFAPIM_TOKEN_FILE || fallbackFile
+  const file = path ? await readSmall(path) : undefined
   const token = file && "text" in file ? file.text.trim() : ""
   if (!token) return undefined
   const host = (env.AIFAPIM_HOST ?? "").trim()
