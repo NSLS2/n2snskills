@@ -12,6 +12,7 @@ type Usage = {
   monthPercent?: number
   dayCache?: Cache
   monthCache?: Cache
+  cost?: { day: string; month: string }
 }
 type Status = { tokens: Row[]; hub?: string; router?: string; gateway?: Usage }
 
@@ -27,7 +28,7 @@ function tone(percent: number | undefined): string {
   return percent < 50 ? "status-success" : percent <= 75 ? "status-warning" : "status-danger"
 }
 
-const USAGE_NOTE = "Note: AI Gateway usage metrics displayed here may lag behind usage."
+const USAGE_NOTE = "Note: AI Gateway usage metrics displayed here may lag behind usage. Costs are approximate."
 
 function field(label: string, value: string, extra: ReturnType<typeof ui.text>[] = []) {
   return ui.row({ gap: 8 }, [ui.text(label, { color: "text-weak" }), ui.text(value, { color: "text-base" }), ...extra])
@@ -157,6 +158,7 @@ export default plugin.defineWindow((ctx) => {
                       field("Tier", status.gateway.tier),
                       usageRow("Today", status.gateway.day, status.gateway.dayPercent, status.gateway.dayCache),
                       usageRow("This month", status.gateway.month, status.gateway.monthPercent, status.gateway.monthCache),
+                      ...(status.gateway.cost ? [field("Cost", `${status.gateway.cost.day} today, ${status.gateway.cost.month} this month`)] : []),
                     ]
                   : [ui.text("Usage not available")]),
                 ui.text(status.gateway.tier ? USAGE_NOTE : status.gateway.note, { w: "full", wrap: true, size: 12, color: "text-weak" }),

@@ -37,6 +37,12 @@ export const AssistantInfo = Rpc.define({
               monthPercent: { type: "number" },
               dayCache: cacheSchema,
               monthCache: cacheSchema,
+              cost: {
+                type: "object",
+                properties: { day: strings, month: strings },
+                required: ["day", "month"],
+                additionalProperties: false,
+              },
             },
             required: ["tier", "day", "month", "note"],
             additionalProperties: false,

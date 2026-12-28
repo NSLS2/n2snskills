@@ -84,6 +84,19 @@ test("describeUsage never draws a percentage from used when quota_used is presen
   }
 })
 
+test("describeUsage shows the cost in USD", () => {
+  const cost = { currency: "USD", day: 64.234, month: 3459.55, estimated: true, unpriced_models: 8 }
+  const u = describeUsage({ tier: "t", cost })
+  assert.deepEqual(u.cost, { day: "$64.23", month: "$3,459.55" })
+  assert.deepEqual(describeUsage({ tier: "t", cost: { currency: "USD", day: 0, month: 1 } }).cost, { day: "$0.00", month: "$1.00" })
+  assert.deepEqual(describeUsage({ tier: "t", cost: { currency: "USD", day: null, month: 5 } }).cost, { day: "not known", month: "$5.00" })
+})
+
+test("describeUsage shows no cost when there is none, it is not USD or no number is usable", () => {
+  for (const cost of [undefined, null, "x", [], { currency: "EUR", day: 1, month: 1 }, { currency: "USD", day: -1, month: "9" }, { day: 1, month: 1 }])
+    assert.equal(describeUsage({ tier: "t", cost }).cost, undefined)
+})
+
 test("describeUsage keeps a long gateway note", () => {
   const note = `Used counts every token. ${"x".repeat(300)} Claude cache reads and writes are not in quota_used.`
   assert.equal(describeUsage({ tier: "t", note }).note, note)

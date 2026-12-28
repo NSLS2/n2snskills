@@ -8,6 +8,9 @@ import { clean, readSmall } from "./tokens.ts"
 /** The cache figures of a period, kept apart from their words so the panel can colour the numbers. */
 export type Cache = { read: string; write: string } | { processed: string }
 
+/** The gateway's list-price cost, in USD. */
+export type Cost = { day: string; month: string }
+
 /** Short texts for the panel. `tier` is empty when the gateway gave no answer; `note` then says why. */
 export type Usage = {
   tier: string
@@ -18,6 +21,7 @@ export type Usage = {
   monthPercent?: number
   dayCache?: Cache
   monthCache?: Cache
+  cost?: Cost
 }
 
 // A host name (letters, digits, dot, hyphen, underscore) or a bracketed IPv6 address, with an optional port:
@@ -26,7 +30,7 @@ const HOST = /^([A-Za-z0-9._-]+|\[[0-9A-Fa-f:.]+\])(:\d{1,5})?$/
 
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 })
 
-export const USAGE_NOTE = "Note: AI Gateway usage metrics displayed here may lag behind usage."
+export const USAGE_NOTE = "Note: AI Gateway usage metrics displayed here may lag behind usage. Costs are approximate."
 
 /** Green below 50%, amber up to 75%, red above. */
 export function level(percent: number | undefined): "ok" | "soon" | "bad" | undefined {
@@ -63,6 +67,18 @@ function period(value: unknown): { text: string; percent?: number; cache?: Cache
   return { text: `${compact.format(figure)} of ${compact.format(limit)}`, percent, ...(cache && { cache }) }
 }
 
+const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" })
+
+// `cost` is an estimate at list prices (the note says so). Only USD is shown; a period the gateway gives no number
+// for says "not known".
+function costOf(value: unknown): Cost | undefined {
+  if (typeof value !== "object" || value === null) return undefined
+  const c = value as Record<string, unknown>
+  if (c.currency !== "USD" || !(count(c.day) || count(c.month))) return undefined
+  const show = (n: unknown) => (count(n) ? usd.format(n) : "not known")
+  return { day: show(c.day), month: show(c.month) }
+}
+
 function unavailable(note: string): Usage {
   return { tier: "", day: "", month: "", note }
 }
@@ -73,6 +89,7 @@ export function describeUsage(body: unknown): Usage {
   const b = body as Record<string, unknown>
   const day = period(b.day)
   const month = period(b.month)
+  const cost = costOf(b.cost)
   return {
     tier: typeof b.tier === "string" && b.tier ? clean(b.tier, 32) : "unknown",
     day: day.text,
@@ -82,6 +99,7 @@ export function describeUsage(body: unknown): Usage {
     ...(month.percent !== undefined && { monthPercent: month.percent }),
     ...(day.cache && { dayCache: day.cache }),
     ...(month.cache && { monthCache: month.cache }),
+    ...(cost && { cost }),
   }
 }
 

@@ -166,6 +166,14 @@ export default Plugin.define({
             <Field label="Tier" value={u().tier} />
             <Field label="Today" value={u().day} percent={u().dayPercent} cache={u().dayCache} />
             <Field label="This month" value={u().month} percent={u().monthPercent} cache={u().monthCache} />
+            <Show when={u().cost}>
+              {(c) => (
+                <box flexDirection="row" gap={1}>
+                  <text fg={color.muted}>Cost</text>
+                  <text fg={color.base}>{`${c().day} today, ${c().month} this month`}</text>
+                </box>
+              )}
+            </Show>
           </Show>
           <For each={wrap(u().tier ? USAGE_NOTE : u().note, NOTE_CHARS)}>{(line) => <text fg={color.muted}>{line}</text>}</For>
         </box>
