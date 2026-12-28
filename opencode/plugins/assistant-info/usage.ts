@@ -8,8 +8,9 @@ import { clean, readSmall } from "./tokens.ts"
 /** Short texts for the panel. `tier` is empty when the gateway gave no answer; `note` then says why. */
 export type Usage = { tier: string; day: string; month: string; note: string; dayPercent?: number; monthPercent?: number }
 
-// A host name with an optional port: nothing that could add a path, a user or another scheme.
-const HOST = /^[A-Za-z0-9.-]+(:\d{1,5})?$/
+// A host name (letters, digits, dot, hyphen, underscore) or a bracketed IPv6 address, with an optional port:
+// nothing that could add a path, a user or another scheme.
+const HOST = /^([A-Za-z0-9._-]+|\[[0-9A-Fa-f:.]+\])(:\d{1,5})?$/
 
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 })
 

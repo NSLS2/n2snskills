@@ -69,11 +69,24 @@ test("gatewayUsage asks /usage/me on the session's gateway with its own token, a
   )
 })
 
+test("gatewayUsage accepts host names with an underscore or a port, and a bracketed IPv6 address", async () => {
+  await withGateway(
+    () => Response.json(ANSWER),
+    async (env, calls) => {
+      for (const host of ["gw_1.example.org:8443", "[::1]:8443"]) await gatewayUsage({ ...env, AIFAPIM_HOST: host }, 1000)
+      assert.deepEqual(
+        calls.map((c) => c.url),
+        ["https://gw_1.example.org:8443/usage/me", "https://[::1]:8443/usage/me"],
+      )
+    },
+  )
+})
+
 test("gatewayUsage refuses a host that is not a plain host name, and returns nothing without a token", async () => {
   await withGateway(
     () => Response.json(ANSWER),
     async (env, calls) => {
-      for (const host of ["", "evil.example.org/path", "user@gateway.example.org", "https://gateway.example.org"])
+      for (const host of ["", "evil.example.org/path", "user@gateway.example.org", "https://gateway.example.org", "[::1", "::1", "a b"])
         assert.equal((await gatewayUsage({ ...env, AIFAPIM_HOST: host }, 1000))?.note, "no AI gateway is set for this session")
       assert.equal(await gatewayUsage({ AIFAPIM_HOST: "gateway.example.org" }, 1000), undefined)
       assert.equal(await gatewayUsage({ ...env, AIFAPIM_TOKEN_FILE: "/nonexistent/token" }, 1000), undefined)
