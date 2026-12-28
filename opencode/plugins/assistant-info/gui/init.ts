@@ -2,7 +2,16 @@ import plugin from "@opencode/plugin"
 import ui from "@opencode/ui"
 
 type Row = { name: string; state: string; left: string; access: string }
-type Usage = { tier: string; day: string; month: string; note: string; dayPercent?: number; monthPercent?: number }
+type Usage = {
+  tier: string
+  day: string
+  month: string
+  note: string
+  dayPercent?: number
+  monthPercent?: number
+  dayProcessed?: string
+  monthProcessed?: string
+}
 type Status = { tokens: Row[]; hub?: string; router?: string; gateway?: Usage }
 
 const STALE_MS = 60_000
@@ -23,8 +32,9 @@ function field(label: string, value: string, extra: ReturnType<typeof ui.text>[]
   return ui.row({ gap: 8 }, [ui.text(label, { color: "text-weak" }), ui.text(value, { color: "text-base" }), ...extra])
 }
 
-function usageRow(label: string, text: string, percent: number | undefined) {
-  return field(label, text, percent === undefined ? [] : [ui.text(`(${percent}%)`, { color: tone(percent) })])
+function usageRow(label: string, text: string, percent: number | undefined, processed?: string) {
+  const row = field(label, text, percent === undefined ? [] : [ui.text(`(${percent}%)`, { color: tone(percent) })])
+  return processed ? ui.col({ gap: 0 }, [row, ui.text(processed, { size: 12, color: "text-weak" })]) : row
 }
 
 function rows(status: Status | undefined, assistant: boolean): Row[] {
@@ -135,8 +145,8 @@ export default plugin.defineWindow((ctx) => {
                 ...(status.gateway.tier
                   ? [
                       field("Tier", status.gateway.tier),
-                      usageRow("Today", status.gateway.day, status.gateway.dayPercent),
-                      usageRow("This month", status.gateway.month, status.gateway.monthPercent),
+                      usageRow("Today", status.gateway.day, status.gateway.dayPercent, status.gateway.dayProcessed),
+                      usageRow("This month", status.gateway.month, status.gateway.monthPercent, status.gateway.monthProcessed),
                     ]
                   : [ui.text("Usage not available")]),
                 ui.text(status.gateway.tier ? USAGE_NOTE : status.gateway.note, { w: "full", wrap: true, size: 12, color: "text-weak" }),

@@ -36,6 +36,49 @@ test("describeUsage copes with odd answers", () => {
   assert.equal(odd.month, "50 of 10")
 })
 
+const periods = (day: unknown) => describeUsage({ tier: "t", day, month: { limit: 100 } })
+
+test("describeUsage takes the text and the percentage from quota_used, not used", () => {
+  const u = periods({ limit: 250_000_000, used: 1_830_000_000, quota_used: 9_400_000 })
+  assert.equal(u.day, "9.4M of 250M")
+  assert.equal(u.dayPercent, 4)
+  assert.equal(level(u.dayPercent), "ok")
+  assert.equal(u.dayProcessed, "1.8B processed incl. cache")
+})
+
+test("describeUsage with used far above the limit stays ok when quota_used is small", () => {
+  const u = periods({ limit: 100, used: 10_000, quota_used: 3 })
+  assert.equal(u.dayPercent, 3)
+  assert.equal(level(u.dayPercent), "ok")
+})
+
+test("describeUsage shows no processed line unless used is more than twice quota_used", () => {
+  assert.equal(periods({ limit: 100, used: 20, quota_used: 10 }).dayProcessed, undefined)
+  assert.equal(periods({ limit: 100, used: 21, quota_used: 10 }).dayProcessed, "21 processed incl. cache")
+  assert.equal(periods({ limit: 100, used: null, quota_used: 10 }).dayProcessed, undefined)
+})
+
+test("describeUsage falls back to used when the gateway sends no quota_used", () => {
+  const u = periods({ limit: 250_000_000, used: 62_500_000 })
+  assert.equal(u.day, "62.5M of 250M")
+  assert.equal(u.dayPercent, 25)
+  assert.equal(u.dayProcessed, undefined)
+})
+
+test("describeUsage never draws a percentage from used when quota_used is present but unusable", () => {
+  for (const quota_used of [null, -5, "9", NaN]) {
+    const u = periods({ limit: 100, used: 50, quota_used })
+    assert.equal(u.day, "100 limit, use not known")
+    assert.equal(u.dayPercent, undefined)
+    assert.equal(u.dayProcessed, undefined)
+  }
+})
+
+test("describeUsage keeps a long gateway note", () => {
+  const note = `Used counts every token. ${"x".repeat(300)} Claude cache reads and writes are not in quota_used.`
+  assert.equal(describeUsage({ tier: "t", note }).note, note)
+})
+
 async function withGateway(
   answer: (url: string, init: RequestInit) => Response | Promise<Response>,
   run: (env: Record<string, string>, calls: { url: string; auth: string | null }[]) => Promise<void>,

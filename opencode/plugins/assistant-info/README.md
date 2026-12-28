@@ -47,20 +47,25 @@ Assistant mode (see above).
 
 ## What it does
 
-- **Server part** (`index.ts`, `rpc.ts`, `tokens.ts`, `usage.ts`): one RPC method,
-  `assistant-info.status`. It reads each `<name>/token` file under
+- **Server part** (`index.ts`, `rpc.ts`, `tokens.ts`, `usage.ts`): one RPC
+  method, `assistant-info.status`. It reads each `<name>/token` file under
   `$N2SN_CREDS_DIR` (or `$XDG_RUNTIME_DIR/nsls2/creds`) and returns, per
   token, its name, state, time left and the roles or scopes it holds. Only the
   payload of an Entra access token is decoded, and only the claims `aud`,
   `scp`, `roles`, `upn`, `exp` and `iat` are kept; the token itself is never
   returned, logged or kept. GitHub and Slack tokens cannot be read, so their
-  expiry is estimated from the file's age. It also asks
-  `{hubUrl}/hub/api` and `{routerUrl}/_assistant/health` for their versions
-  (4 s timeout, no redirects), and asks the AI gateway for the session's own
-  quota tier, its daily and monthly token limits and the tokens used so far
-  (`GET https://$AIFAPIM_HOST/usage/me`, with the session's own gateway token
-  from `$AIFAPIM_TOKEN_FILE`, sent only there). It keeps those three answers for
-  60 s; the token files are read on every call.
+  expiry is estimated from the file's age. It also asks `{hubUrl}/hub/api` and
+  `{routerUrl}/_assistant/health` for their versions (4 s timeout, no
+  redirects), and asks the AI gateway for the session's own quota tier, its
+  daily and monthly token limits and the tokens that count against them (`GET
+  https://$AIFAPIM_HOST/usage/me`, with the session's own gateway token from
+  `$AIFAPIM_TOKEN_FILE`, sent only there). The gateway's quota counts prompt
+  and completion tokens only, so Claude cache reads and writes do not count
+  against it. The figure and the percentage come from the gateway's
+  `quota_used`, or from `used` when a gateway sends no `quota_used`; when
+  `used` (every token, cache included) is more than twice `quota_used`, a
+  second line under the row shows it as "processed incl. cache". It keeps
+  those three answers for 60 s; the token files are read on every call.
 - **GUI part** (`gui/`): an **Assistant** panel and the `/assistant` command
   that opens it, with buttons **Server**, **Connections** and **Home**, which
   open `{routerUrl}/_assistant/server`, `/_assistant/connections` and `/` in a
@@ -80,7 +85,8 @@ Assistant mode (see above).
 
 - **TUI part** (`tui.tsx`): a sidebar panel for the terminal UI with the
   OpenCode version, the AI gateway use (tier, today and this month, the share
-  used coloured green below 50%, amber up to 75%, red above) and the token
+  used coloured green below 50%, amber up to 75%, red above, and the total
+  processed when the cache makes it much larger) and the token
   rows with the time left. It has none of the Assistant's pages or buttons.
   It reads the token files and asks the gateway itself once a minute, in the
   process that runs the terminal UI, so it needs no server RPC. With no

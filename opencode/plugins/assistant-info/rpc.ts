@@ -30,6 +30,8 @@ export const AssistantInfo = Rpc.define({
               note: strings,
               dayPercent: { type: "number" },
               monthPercent: { type: "number" },
+              dayProcessed: strings,
+              monthProcessed: strings,
             },
             required: ["tier", "day", "month", "note"],
             additionalProperties: false,

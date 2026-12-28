@@ -64,7 +64,8 @@ the change advisory board.
   NSLS-II Assistant router and JupyterHub, its server part asks
   `{routerUrl}/_assistant/health` and `{hubUrl}/hub/api`, at the addresses in
   its options. To show the user's own token quota and use, it asks
-  `https://$AIFAPIM_HOST/usage/me` with the session's own gateway token, the
+  `https://$AIFAPIM_HOST/usage/me` (the tokens that count against its quota)
+  with the session's own gateway token, the
   gateway and token its model requests already use, and only when that token
   file can be read; its terminal UI part makes the same usage request once a
   minute from the terminal UI process. Nothing else. The version requests
