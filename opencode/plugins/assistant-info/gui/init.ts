@@ -19,12 +19,12 @@ function tone(percent: number | undefined): string {
 
 const USAGE_NOTE = "Note: AI Gateway usage metrics displayed here may lag behind usage."
 
+function field(label: string, value: string, extra: ReturnType<typeof ui.text>[] = []) {
+  return ui.row({ gap: 8 }, [ui.text(label, { color: "text-weak" }), ui.text(value, { color: "text-base" }), ...extra])
+}
+
 function usageRow(label: string, text: string, percent: number | undefined) {
-  return ui.row({ gap: 8 }, [
-    ui.text(label, { color: "text-weak" }),
-    ui.text(text),
-    ...(percent === undefined ? [] : [ui.text(`(${percent}%)`, { color: tone(percent) })]),
-  ])
+  return field(label, text, percent === undefined ? [] : [ui.text(`(${percent}%)`, { color: tone(percent) })])
 }
 
 function rows(status: Status | undefined, assistant: boolean): Row[] {
@@ -107,16 +107,16 @@ export default plugin.defineWindow((ctx) => {
           ]),
           ui.divider(),
           ui.text("Versions", { weight: "semibold" }),
-          ui.text(`OpenCode ${Server.Version() ?? "unknown"}`),
-          ...(assistant ? [ui.text(`Router ${status?.router ?? "…"}`)] : []),
-          ...(status?.hub ? [ui.text(`JupyterHub ${status.hub}`)] : []),
+          field("OpenCode", Server.Version() ?? "unknown"),
+          ...(assistant ? [field("Router", status?.router ?? "…")] : []),
+          ...(status?.hub ? [field("JupyterHub", status.hub)] : []),
           ...(status?.gateway
             ? [
                 ui.divider(),
                 ui.text("AI gateway", { weight: "semibold" }),
                 ...(status.gateway.tier
                   ? [
-                      ui.row({ gap: 8 }, [ui.text("Tier", { color: "text-weak" }), ui.text(status.gateway.tier)]),
+                      field("Tier", status.gateway.tier),
                       usageRow("Today", status.gateway.day, status.gateway.dayPercent),
                       usageRow("This month", status.gateway.month, status.gateway.monthPercent),
                     ]
