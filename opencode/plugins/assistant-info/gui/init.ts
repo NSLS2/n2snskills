@@ -126,7 +126,7 @@ export default plugin.defineWindow((ctx) => {
 
   ctx.AddPanel({
     id: "main",
-    title: assistant ? "Assistant" : "Session info",
+    title: "Session info",
     render: (view) => {
       // Load when the panel is first drawn, and again when it is drawn after a minute, so a reopened panel
       // does not show old times.
@@ -185,8 +185,8 @@ export default plugin.defineWindow((ctx) => {
 
   ctx.AddCommand({
     id: "info",
-    title: assistant ? "Assistant: show tokens and versions" : "Show tokens, gateway use and versions",
-    slash: { name: assistant ? "assistant" : "sessioninfo" },
+    title: "Show tokens, gateway use and versions",
+    slash: { name: "sessioninfo" },
     run: () => Layout.OpenPanel("main"),
   })
 

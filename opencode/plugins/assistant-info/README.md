@@ -19,8 +19,8 @@ where it runs. It shows only what the session has:
 | **Server**, **Connections**, **Home**, title-bar buttons, rows for tokens not connected | `routerUrl` option | yes | no | no |
 
 Only the Assistant's OpenCode configuration sets `routerUrl`, so the buttons
-and links never appear elsewhere. Without it the panel is called **Session
-info** and the command is `/sessioninfo`. The server part registers its RPC
+and links never appear elsewhere. The panel is called **Session info** and
+the command is `/sessioninfo` everywhere. The server part registers its RPC
 everywhere but reads nothing and makes no request until the panel asks, and
 with no gateway token and no token files the panel shows only the OpenCode
 version (see the exception in [`../README.md`](../README.md)).
@@ -70,22 +70,22 @@ Assistant mode (see above).
   month; the note under the panel says costs are approximate (list prices, and
   models with no price are left out). There is no row without a USD `cost`. It
   keeps those three answers for 60 s; the token files are read on every call.
-- **GUI part** (`gui/`): an **Assistant** panel and the `/assistant` command
+- **GUI part** (`gui/`): a **Session info** panel and the `/sessioninfo` command
   that opens it, with buttons **Server**, **Connections** and **Home**, which
   open `{routerUrl}/_assistant/server`, `/_assistant/connections` and `/` in a
-  new window, and **Refresh**. The panel reloads about once a minute while it
-  is on screen (not while it is hidden or the window is minimised), and when
-  it is drawn more than a minute after its last load. Two title-bar buttons,
+  new window, and **Refresh**. The panel reloads about once a minute while it is
+  on screen (not while it is hidden or the window is minimised), and when it is
+  drawn more than a minute after its last load. Two title-bar buttons,
   **Assistant** and **Connections**, open the same pages. In the installed app
   (PWA) window the router moves these pages to their app versions under
   `/_assistant/app/`; in a browser tab it leaves them alone. The plugin cannot
-  tell the two apart itself. Each link carries OpenCode's colour scheme
-  setting, read when the button is pressed: `?scheme=light`, `?scheme=dark`,
-  or `?scheme=system`, which clears the router's remembered scheme so the page
+  tell the two apart itself. Each link carries OpenCode's colour scheme setting,
+  read when the button is pressed: `?scheme=light`, `?scheme=dark`, or
+  `?scheme=system`, which clears the router's remembered scheme so the page
   follows the system again. The panel's **AI gateway** section shows the tier
-  and today's and this month's use against the limits; the gateway's figures
-  are a few minutes behind. The GUI asks only for the `server-rpc` capability,
-  and OpenCode asks the user to enable it the first time.
+  and today's and this month's use against the limits; the gateway's figures are
+  a few minutes behind. The GUI asks only for the `server-rpc` capability, and
+  OpenCode asks the user to enable it the first time.
 
 - **TUI part** (`tui.tsx`): a sidebar panel for the terminal UI with the
   OpenCode version, the AI gateway use (tier, today and this month, the share
