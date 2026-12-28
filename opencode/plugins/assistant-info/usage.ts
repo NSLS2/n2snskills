@@ -49,13 +49,13 @@ async function errorCode(res: Response): Promise<unknown> {
   }
 }
 
-/** Ask the gateway for the session's own quota and usage. */
-export async function gatewayUsage(env: Record<string, string | undefined>, timeoutMs: number): Promise<Usage> {
-  const host = (env.AIFAPIM_HOST ?? "").trim()
-  if (!HOST.test(host)) return unavailable("no AI gateway is set for this session")
+/** Ask the gateway for the session's own quota and usage. Undefined when the session has no gateway token. */
+export async function gatewayUsage(env: Record<string, string | undefined>, timeoutMs: number): Promise<Usage | undefined> {
   const file = env.AIFAPIM_TOKEN_FILE ? await readSmall(env.AIFAPIM_TOKEN_FILE) : undefined
   const token = file && "text" in file ? file.text.trim() : ""
-  if (!token) return unavailable("no AI gateway token in this session")
+  if (!token) return undefined
+  const host = (env.AIFAPIM_HOST ?? "").trim()
+  if (!HOST.test(host)) return unavailable("no AI gateway is set for this session")
   try {
     const res = await fetch(`https://${host}/usage/me`, {
       headers: { Authorization: `Bearer ${token}` },

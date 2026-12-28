@@ -62,23 +62,20 @@ test("gatewayUsage asks /usage/me on the session's gateway with its own token, a
     async (env, calls) => {
       const usage = await gatewayUsage(env, 1000)
       assert.deepEqual(calls, [{ url: "https://gateway.example.org/usage/me", auth: "Bearer header.payload.signature" }])
-      assert.equal(usage.tier, "default")
+      assert.equal(usage?.tier, "default")
       assert.ok(!JSON.stringify(usage).includes("payload"))
     },
   )
 })
 
-test("gatewayUsage refuses a host that is not a plain host name, and a missing token", async () => {
+test("gatewayUsage refuses a host that is not a plain host name, and returns nothing without a token", async () => {
   await withGateway(
     () => Response.json(ANSWER),
     async (env, calls) => {
       for (const host of ["", "evil.example.org/path", "user@gateway.example.org", "https://gateway.example.org"])
-        assert.equal((await gatewayUsage({ ...env, AIFAPIM_HOST: host }, 1000)).note, "no AI gateway is set for this session")
-      assert.equal((await gatewayUsage({ AIFAPIM_HOST: "gateway.example.org" }, 1000)).note, "no AI gateway token in this session")
-      assert.equal(
-        (await gatewayUsage({ ...env, AIFAPIM_TOKEN_FILE: "/nonexistent/token" }, 1000)).note,
-        "no AI gateway token in this session",
-      )
+        assert.equal((await gatewayUsage({ ...env, AIFAPIM_HOST: host }, 1000))?.note, "no AI gateway is set for this session")
+      assert.equal(await gatewayUsage({ AIFAPIM_HOST: "gateway.example.org" }, 1000), undefined)
+      assert.equal(await gatewayUsage({ ...env, AIFAPIM_TOKEN_FILE: "/nonexistent/token" }, 1000), undefined)
       assert.equal(calls.length, 0)
     },
   )
@@ -87,28 +84,28 @@ test("gatewayUsage refuses a host that is not a plain host name, and a missing t
 test("gatewayUsage says why when the gateway refuses or fails", async () => {
   await withGateway(
     () => new Response("", { status: 429 }),
-    async (env) => assert.equal((await gatewayUsage(env, 1000)).note, "asked too often; try again in a minute"),
+    async (env) => assert.equal((await gatewayUsage(env, 1000))?.note, "asked too often; try again in a minute"),
   )
   await withGateway(
     () => Response.json({ error: { code: "key_blocked", message: "blocked" } }, { status: 403 }),
-    async (env) => assert.equal((await gatewayUsage(env, 1000)).note, "your AI gateway access is blocked; ask the AI gateway team"),
+    async (env) => assert.equal((await gatewayUsage(env, 1000))?.note, "your AI gateway access is blocked; ask the AI gateway team"),
   )
   await withGateway(
     () => new Response("<html>The request is blocked.</html>", { status: 403, headers: { "content-type": "text/html" } }),
-    async (env) => assert.equal((await gatewayUsage(env, 1000)).note, "not available (HTTP 403)"),
+    async (env) => assert.equal((await gatewayUsage(env, 1000))?.note, "not available (HTTP 403)"),
   )
   await withGateway(
     () => new Response("<html>ok</html>", { status: 200, headers: { "content-type": "text/html" } }),
-    async (env) => assert.equal((await gatewayUsage(env, 1000)).note, "not available"),
+    async (env) => assert.equal((await gatewayUsage(env, 1000))?.note, "not available"),
   )
   await withGateway(
     () => new Response("", { status: 401 }),
-    async (env) => assert.equal((await gatewayUsage(env, 1000)).note, "not available (HTTP 401)"),
+    async (env) => assert.equal((await gatewayUsage(env, 1000))?.note, "not available (HTTP 401)"),
   )
   await withGateway(
     () => {
       throw new TypeError("redirect")
     },
-    async (env) => assert.equal((await gatewayUsage(env, 1000)).note, "not available"),
+    async (env) => assert.equal((await gatewayUsage(env, 1000))?.note, "not available"),
   )
 })

@@ -1,6 +1,6 @@
 id = "assistant-info"
 name = "NSLS-II Assistant info"
-version = "0.0.3"
+version = "0.0.4"
 contract = "1.22"
 entry = "init.ts"
 description = "From NSLS-II (NSLS2/n2snskills, reviewed by the DSSI change advisory board). Experimental: tokens, AI gateway use, versions and links for the NSLS-II Assistant"

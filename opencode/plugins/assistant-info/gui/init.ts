@@ -3,7 +3,7 @@ import ui from "@opencode/ui"
 
 type Row = { name: string; state: string; left: string; access: string }
 type Usage = { tier: string; day: string; month: string; note: string }
-type Status = { tokens: Row[]; hub: string; router: string; gateway: Usage }
+type Status = { tokens: Row[]; hub?: string; router?: string; gateway?: Usage }
 
 const STALE_MS = 60_000
 
@@ -11,8 +11,9 @@ const CONNECTIONS = ["github", "slack", "m365"]
 
 const INK: Record<string, string> = { ok: "status-success", soon: "status-warning", expired: "status-danger", bad: "status-danger", empty: "status-danger" }
 
-function rows(status: Status | undefined): Row[] {
+function rows(status: Status | undefined, assistant: boolean): Row[] {
   if (!status) return []
+  if (!assistant) return status.tokens
   const missing = CONNECTIONS.filter((name) => !status.tokens.some((t) => t.name === name))
   return [...status.tokens, ...missing.map((name) => ({ name, state: "empty", left: "not connected", access: "" }))]
 }
@@ -25,7 +26,7 @@ export default plugin.defineWindow((ctx) => {
   const Theme = ctx.GetService("Theme")
   const changed = ctx.CreateSignal()
   const routerUrl = typeof ctx.options.routerUrl === "string" ? ctx.options.routerUrl.replace(/\/+$/, "") : ""
-  if (!routerUrl) return
+  const assistant = routerUrl !== ""
   let status: Status | undefined
   let error = ""
   let loading = false
@@ -70,7 +71,7 @@ export default plugin.defineWindow((ctx) => {
 
   ctx.AddPanel({
     id: "main",
-    title: "Assistant",
+    title: assistant ? "Assistant" : "Session info",
     render: (view) => {
       // Load when the panel is first drawn, and again when it is drawn after a minute, so a reopened panel
       // does not show old times.
@@ -79,30 +80,41 @@ export default plugin.defineWindow((ctx) => {
       return view.Memo("panel", `${changed.Version()}:${Server.Version()}`, () =>
         ui.col({ w: "full", h: "full", scrollY: true, pad: 16, gap: 12, fill: "bg-base" }, [
           ui.row({ gap: 8 }, [
-            ui.button({ text: "Server", onPress: open("/_assistant/server") }),
-            ui.button({ text: "Connections", onPress: open("/_assistant/connections") }),
-            ui.button({ text: "Home", onPress: open("/") }),
+            ...(assistant
+              ? [
+                  ui.button({ text: "Server", onPress: open("/_assistant/server") }),
+                  ui.button({ text: "Connections", onPress: open("/_assistant/connections") }),
+                  ui.button({ text: "Home", onPress: open("/") }),
+                ]
+              : []),
             ui.button({ text: "Refresh", loading, onPress: view.Handler(load) }),
           ]),
           ui.divider(),
           ui.text("Versions", { weight: "semibold" }),
           ui.text(`OpenCode ${Server.Version() ?? "unknown"}`),
-          ui.text(`Router ${status?.router ?? "…"}`),
-          ui.text(`JupyterHub ${status?.hub ?? "…"}`),
-          ui.divider(),
-          ui.text("AI gateway", { weight: "semibold" }),
-          ...(status?.gateway.tier
+          ...(assistant ? [ui.text(`Router ${status?.router ?? "…"}`)] : []),
+          ...(status?.hub ? [ui.text(`JupyterHub ${status.hub}`)] : []),
+          ...(status?.gateway
             ? [
-                ui.text(`Tier ${status.gateway.tier}`),
-                ui.text(`Today ${status.gateway.day}`),
-                ui.text(`This month ${status.gateway.month}`),
+                ui.divider(),
+                ui.text("AI gateway", { weight: "semibold" }),
+                ...(status.gateway.tier
+                  ? [
+                      ui.text(`Tier ${status.gateway.tier}`),
+                      ui.text(`Today ${status.gateway.day}`),
+                      ui.text(`This month ${status.gateway.month}`),
+                    ]
+                  : [ui.text("Usage not available")]),
+                ...(status.gateway.note
+                  ? [ui.text(status.gateway.note, { w: "full", wrap: true, size: 12, color: "text-weak" })]
+                  : []),
               ]
-            : [ui.text(status ? "Usage not available" : "…")]),
-          ...(status?.gateway.note ? [ui.text(status.gateway.note, { w: "full", wrap: true, size: 12, color: "text-weak" })] : []),
-          ui.divider(),
-          ui.text("Tokens", { weight: "semibold" }),
+            : []),
+          ...(assistant || error || rows(status, assistant).length
+            ? [ui.divider(), ui.text("Tokens", { weight: "semibold" })]
+            : []),
           ...(error ? [ui.text(error, { color: "status-danger" })] : []),
-          ...rows(status).map((t) =>
+          ...rows(status, assistant).map((t) =>
             ui.col({ w: "full", gap: 2 }, [
               ui.row({ gap: 8, align: "center" }, [
                 ui.text(t.name, { weight: "semibold" }),
@@ -111,7 +123,7 @@ export default plugin.defineWindow((ctx) => {
               ...(t.access ? [ui.text(t.access, { w: "full", wrap: true, size: 12, color: "text-weak" })] : []),
             ]),
           ),
-          ...(status && !rows(status).length ? [ui.text("No tokens found", { color: "text-weak" })] : []),
+          ...(status && assistant && !rows(status, assistant).length ? [ui.text("No tokens found", { color: "text-weak" })] : []),
         ]),
       )
     },
@@ -119,10 +131,12 @@ export default plugin.defineWindow((ctx) => {
 
   ctx.AddCommand({
     id: "info",
-    title: "Assistant: show tokens and versions",
-    slash: { name: "assistant" },
+    title: assistant ? "Assistant: show tokens and versions" : "Show tokens, gateway use and versions",
+    slash: { name: assistant ? "assistant" : "sessioninfo" },
     run: () => Layout.OpenPanel("main"),
   })
+
+  if (!assistant) return
 
   ctx.AddTitlebarItem({
     id: "home-btn",

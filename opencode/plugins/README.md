@@ -65,9 +65,16 @@ the change advisory board.
   `{routerUrl}/_assistant/health` and `{hubUrl}/hub/api`, at the addresses in
   its options. To show the user's own token quota and use, it asks
   `https://$AIFAPIM_HOST/usage/me` with the session's own gateway token, the
-  gateway and token its model requests already use. Nothing else. It does
-  nothing without the `routerUrl` option, which only the Assistant's
-  configuration sets.
+  gateway and token its model requests already use, and only when that token
+  file can be read. Nothing else. The version requests are made only with the
+  `routerUrl` / `hubUrl` options, which only the Assistant's configuration
+  sets.
+- **`assistant-info`, rule 1 (inert by default).** It is loaded on every host
+  and shows what the session has: gateway use when a gateway token is
+  readable, token rows when the creds directory holds token files, and the
+  Assistant's buttons only with `routerUrl`. Its server part registers an RPC
+  everywhere but reads files and calls the network only when the panel asks,
+  and a session with none of these shows only the OpenCode version.
 - **`assistant-info`, rule 3 (no dependencies).** It imports
   `@opencode/plugin`, `@opencode/plugin/rpc` and `@opencode/ui`, which OpenCode
   provides to plugins (the GUI plugin API needs them); nothing is installed.

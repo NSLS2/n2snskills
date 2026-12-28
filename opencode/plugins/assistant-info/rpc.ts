@@ -28,7 +28,7 @@ export const AssistantInfo = Rpc.define({
             additionalProperties: false,
           },
         },
-        required: ["tokens", "hub", "router", "gateway"],
+        required: ["tokens"],
         additionalProperties: false,
       },
     },

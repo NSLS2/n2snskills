@@ -7,11 +7,23 @@ JupyterHub, and links to the Assistant's own pages.
 
 ## When it is active
 
-OpenCode loads it from `/etc/opencode/plugins` on every host. It does nothing
-until it is given the `routerUrl` option, which only the Assistant's OpenCode
-configuration sets: without it the server part registers nothing, reads no
-file and makes no request, and the GUI part adds no panel, command or button
-(rule 1 in [`../README.md`](../README.md)).
+OpenCode loads it from `/etc/opencode/plugins` on every host, and it adapts to
+where it runs. It shows only what the session has:
+
+| Part | Shown when | Assistant | `bla --gui` | Plain `--server` web UI |
+| --- | --- | --- | --- | --- |
+| AI gateway use | a gateway token is readable (`$AIFAPIM_TOKEN_FILE`) | yes | yes | if signed in by token file |
+| OpenCode version, **Refresh** | always | yes | yes | yes |
+| Token rows | the creds directory holds token files | yes | those mounted | if present |
+| Router and JupyterHub versions | `routerUrl` / `hubUrl` option | yes | no | no |
+| **Server**, **Connections**, **Home**, title-bar buttons, rows for tokens not connected | `routerUrl` option | yes | no | no |
+
+Only the Assistant's OpenCode configuration sets `routerUrl`, so the buttons
+and links never appear elsewhere. Without it the panel is called **Session
+info** and the command is `/sessioninfo`. The server part registers its RPC
+everywhere but reads nothing and makes no request until the panel asks, and
+with no gateway token and no token files the panel shows only the OpenCode
+version (see the exception in [`../README.md`](../README.md)).
 
 ## Options
 
@@ -29,8 +41,9 @@ file and makes no request, and the GUI part adds no panel, command or button
 }
 ```
 
-No address is built in. `hubUrl` is optional: without it the JupyterHub
-version shows as `not set`.
+Both options are optional and no address is built in. Without `hubUrl` the
+JupyterHub version is not shown; without `routerUrl` the plugin is not in
+Assistant mode (see above).
 
 ## What it does
 
