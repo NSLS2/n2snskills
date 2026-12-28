@@ -20,7 +20,7 @@ const ANSWER = {
 test("describeUsage gives the tier, use of each period and the note", () => {
   assert.deepEqual(describeUsage(ANSWER), {
     tier: "default",
-    day: "1.3M of 5M (25%)",
+    day: "1.3M of 5M",
     month: "50M limit, use not known",
     note: "Usage is a few minutes behind.",
     dayPercent: 25,
@@ -33,7 +33,7 @@ test("describeUsage copes with odd answers", () => {
   const odd = describeUsage({ tier: "x\u001b[31m", day: { limit: -1 }, month: { limit: 10, used: 50 } })
   assert.equal(odd.tier, "x [31m")
   assert.equal(odd.day, "unknown")
-  assert.equal(odd.month, "50 of 10 (100%)")
+  assert.equal(odd.month, "50 of 10")
 })
 
 async function withGateway(

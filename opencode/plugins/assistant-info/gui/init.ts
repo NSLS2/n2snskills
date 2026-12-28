@@ -17,6 +17,16 @@ function tone(percent: number | undefined): string {
   return percent < 50 ? "status-success" : percent <= 75 ? "status-warning" : "status-danger"
 }
 
+const USAGE_NOTE = "Note: AI Gateway usage metrics displayed here may lag behind usage."
+
+function usageRow(label: string, text: string, percent: number | undefined) {
+  return ui.row({ gap: 8 }, [
+    ui.text(label, { color: "text-weak" }),
+    ui.text(text),
+    ...(percent === undefined ? [] : [ui.text(`(${percent}%)`, { color: tone(percent) })]),
+  ])
+}
+
 function rows(status: Status | undefined, assistant: boolean): Row[] {
   if (!status) return []
   if (!assistant) return status.tokens
@@ -107,19 +117,11 @@ export default plugin.defineWindow((ctx) => {
                 ...(status.gateway.tier
                   ? [
                       ui.row({ gap: 8 }, [ui.text("Tier", { color: "text-weak" }), ui.text(status.gateway.tier)]),
-                      ui.row({ gap: 8 }, [
-                        ui.text("Today", { color: "text-weak" }),
-                        ui.text(status.gateway.day, { color: tone(status.gateway.dayPercent) }),
-                      ]),
-                      ui.row({ gap: 8 }, [
-                        ui.text("This month", { color: "text-weak" }),
-                        ui.text(status.gateway.month, { color: tone(status.gateway.monthPercent) }),
-                      ]),
+                      usageRow("Today", status.gateway.day, status.gateway.dayPercent),
+                      usageRow("This month", status.gateway.month, status.gateway.monthPercent),
                     ]
                   : [ui.text("Usage not available")]),
-                ...(status.gateway.note
-                  ? [ui.text(status.gateway.note, { w: "full", wrap: true, size: 12, color: "text-weak" })]
-                  : []),
+                ui.text(status.gateway.tier ? USAGE_NOTE : status.gateway.note, { w: "full", wrap: true, size: 12, color: "text-weak" }),
               ]
             : []),
           ...(assistant || error || rows(status, assistant).length

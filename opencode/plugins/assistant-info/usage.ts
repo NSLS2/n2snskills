@@ -22,7 +22,7 @@ function period(value: unknown): { text: string; percent?: number } {
   if (!count(limit)) return { text: "unknown" }
   if (!count(used)) return { text: `${compact.format(limit)} limit, use not known` }
   const percent = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 100
-  return { text: `${compact.format(used)} of ${compact.format(limit)} (${percent}%)`, percent }
+  return { text: `${compact.format(used)} of ${compact.format(limit)}`, percent }
 }
 
 function unavailable(note: string): Usage {
