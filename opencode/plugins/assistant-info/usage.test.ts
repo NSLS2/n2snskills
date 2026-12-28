@@ -23,6 +23,7 @@ test("describeUsage gives the tier, use of each period and the note", () => {
     day: "1.3M of 5M (25%)",
     month: "50M limit, use not known",
     note: "Usage is a few minutes behind.",
+    dayPercent: 25,
   })
 })
 

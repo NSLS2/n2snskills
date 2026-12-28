@@ -23,7 +23,14 @@ export const AssistantInfo = Rpc.define({
           router: strings,
           gateway: {
             type: "object",
-            properties: { tier: strings, day: strings, month: strings, note: strings },
+            properties: {
+              tier: strings,
+              day: strings,
+              month: strings,
+              note: strings,
+              dayPercent: { type: "number" },
+              monthPercent: { type: "number" },
+            },
             required: ["tier", "day", "month", "note"],
             additionalProperties: false,
           },

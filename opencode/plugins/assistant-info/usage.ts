@@ -6,7 +6,7 @@
 import { clean, readSmall } from "./tokens.ts"
 
 /** Short texts for the panel. `tier` is empty when the gateway gave no answer; `note` then says why. */
-export type Usage = { tier: string; day: string; month: string; note: string }
+export type Usage = { tier: string; day: string; month: string; note: string; dayPercent?: number; monthPercent?: number }
 
 // A host name with an optional port: nothing that could add a path, a user or another scheme.
 const HOST = /^[A-Za-z0-9.-]+(:\d{1,5})?$/
@@ -17,12 +17,12 @@ function count(n: unknown): n is number {
   return typeof n === "number" && Number.isFinite(n) && n >= 0
 }
 
-function period(value: unknown): string {
+function period(value: unknown): { text: string; percent?: number } {
   const { limit, used } = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>
-  if (!count(limit)) return "unknown"
-  if (!count(used)) return `${compact.format(limit)} limit, use not known`
+  if (!count(limit)) return { text: "unknown" }
+  if (!count(used)) return { text: `${compact.format(limit)} limit, use not known` }
   const percent = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 100
-  return `${compact.format(used)} of ${compact.format(limit)} (${percent}%)`
+  return { text: `${compact.format(used)} of ${compact.format(limit)} (${percent}%)`, percent }
 }
 
 function unavailable(note: string): Usage {
@@ -33,11 +33,15 @@ function unavailable(note: string): Usage {
 export function describeUsage(body: unknown): Usage {
   if (typeof body !== "object" || body === null || Array.isArray(body)) return unavailable("the gateway's answer is not readable")
   const b = body as Record<string, unknown>
+  const day = period(b.day)
+  const month = period(b.month)
   return {
     tier: typeof b.tier === "string" && b.tier ? clean(b.tier, 32) : "unknown",
-    day: period(b.day),
-    month: period(b.month),
+    day: day.text,
+    month: month.text,
     note: typeof b.note === "string" ? clean(b.note, 200) : "",
+    ...(day.percent !== undefined && { dayPercent: day.percent }),
+    ...(month.percent !== undefined && { monthPercent: month.percent }),
   }
 }
 

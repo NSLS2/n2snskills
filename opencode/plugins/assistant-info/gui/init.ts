@@ -2,7 +2,7 @@ import plugin from "@opencode/plugin"
 import ui from "@opencode/ui"
 
 type Row = { name: string; state: string; left: string; access: string }
-type Usage = { tier: string; day: string; month: string; note: string }
+type Usage = { tier: string; day: string; month: string; note: string; dayPercent?: number; monthPercent?: number }
 type Status = { tokens: Row[]; hub?: string; router?: string; gateway?: Usage }
 
 const STALE_MS = 60_000
@@ -10,6 +10,12 @@ const STALE_MS = 60_000
 const CONNECTIONS = ["github", "slack", "m365"]
 
 const INK: Record<string, string> = { ok: "status-success", soon: "status-warning", expired: "status-danger", bad: "status-danger", empty: "status-danger" }
+
+// Green below 50%, amber up to 75%, red above.
+function tone(percent: number | undefined): string {
+  if (percent === undefined) return "text-base"
+  return percent < 50 ? "status-success" : percent <= 75 ? "status-warning" : "status-danger"
+}
 
 function rows(status: Status | undefined, assistant: boolean): Row[] {
   if (!status) return []
@@ -100,9 +106,15 @@ export default plugin.defineWindow((ctx) => {
                 ui.text("AI gateway", { weight: "semibold" }),
                 ...(status.gateway.tier
                   ? [
-                      ui.text(`Tier ${status.gateway.tier}`),
-                      ui.text(`Today ${status.gateway.day}`),
-                      ui.text(`This month ${status.gateway.month}`),
+                      ui.row({ gap: 8 }, [ui.text("Tier", { color: "text-weak" }), ui.text(status.gateway.tier)]),
+                      ui.row({ gap: 8 }, [
+                        ui.text("Today", { color: "text-weak" }),
+                        ui.text(status.gateway.day, { color: tone(status.gateway.dayPercent) }),
+                      ]),
+                      ui.row({ gap: 8 }, [
+                        ui.text("This month", { color: "text-weak" }),
+                        ui.text(status.gateway.month, { color: tone(status.gateway.monthPercent) }),
+                      ]),
                     ]
                   : [ui.text("Usage not available")]),
                 ...(status.gateway.note
