@@ -70,16 +70,32 @@ export default Plugin.define({
     void refresh()
     const timer = setInterval(() => void refresh(), REFRESH_MS)
 
-    const t = context.theme
+    // Getters, so each draw reads the current theme (context.theme follows a theme switch).
     const color = {
-      base: pick(t, "text.base"),
-      muted: pick(t, "text.muted") ?? pick(t, "text.base"),
-      border: pick(t, "border.base") ?? pick(t, "text.muted"),
-      title: pick(t, "markdown.heading") ?? pick(t, "text.base"),
-      ok: pick(t, "text.feedback.success.base") ?? "#7fd98f",
-      soon: pick(t, "text.feedback.warning.base") ?? "#f5a742",
-      bad: pick(t, "text.feedback.error.base") ?? "#e06b75",
-      info: pick(t, "text.feedback.info.base") ?? "#57b5c2",
+      get base() {
+        return pick(context.theme, "text.base")
+      },
+      get muted() {
+        return pick(context.theme, "text.muted") ?? pick(context.theme, "text.base")
+      },
+      get border() {
+        return pick(context.theme, "border.base") ?? pick(context.theme, "text.muted")
+      },
+      get title() {
+        return pick(context.theme, "markdown.heading") ?? pick(context.theme, "text.base")
+      },
+      get ok() {
+        return pick(context.theme, "text.feedback.success.base") ?? "#7fd98f"
+      },
+      get soon() {
+        return pick(context.theme, "text.feedback.warning.base") ?? "#f5a742"
+      },
+      get bad() {
+        return pick(context.theme, "text.feedback.error.base") ?? "#e06b75"
+      },
+      get info() {
+        return pick(context.theme, "text.feedback.info.base") ?? "#57b5c2"
+      },
     } as Record<string, Color>
 
     const stateColor = (state: State): Color => {

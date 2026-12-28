@@ -51,11 +51,15 @@ export default plugin.defineWindow((ctx) => {
   let stopped = false
   // The window talks to the server of the session it shows, so what was read belongs to that server only.
   let server = App.Route().server ?? ""
+  // Each load has a number; a reply that is not for the latest one is dropped.
+  let generation = 0
 
   App.RouteChanged.Connect((route) => {
     const next = route.server ?? ""
     if (next === server) return
     server = next
+    generation++
+    loading = false
     status = undefined
     error = ""
     loadedAt = 0
@@ -75,16 +79,14 @@ export default plugin.defineWindow((ctx) => {
 
   const load = () => {
     const key = server
+    const mine = ++generation
     loading = true
     loadedAt = System.Now()
     changed.Fire()
     task.spawn(async () => {
       const res = await Server.RpcAsync("assistant-info", "status", {}, key ? { server: key } : undefined)
+      if (mine !== generation) return
       loading = false
-      if (key !== server) {
-        changed.Fire()
-        return
-      }
       if (res.ok) {
         const body = res.json as { output?: Status }
         status = body.output
