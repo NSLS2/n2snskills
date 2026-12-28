@@ -1,6 +1,7 @@
 import plugin from "@opencode/plugin"
 import ui from "@opencode/ui"
 
+type Cache = { read?: string; write?: string; processed?: string }
 type Row = { name: string; state: string; left: string; access: string }
 type Usage = {
   tier: string
@@ -9,8 +10,8 @@ type Usage = {
   note: string
   dayPercent?: number
   monthPercent?: number
-  dayCache?: string
-  monthCache?: string
+  dayCache?: Cache
+  monthCache?: Cache
 }
 type Status = { tokens: Row[]; hub?: string; router?: string; gateway?: Usage }
 
@@ -32,9 +33,18 @@ function field(label: string, value: string, extra: ReturnType<typeof ui.text>[]
   return ui.row({ gap: 8 }, [ui.text(label, { color: "text-weak" }), ui.text(value, { color: "text-base" }), ...extra])
 }
 
-function usageRow(label: string, text: string, percent: number | undefined, cache?: string) {
+// The cache line: grey words, white numbers.
+function cacheRow(cache: Cache) {
+  const grey = (text: string) => ui.text(text, { size: 12, color: "text-weak" })
+  const white = (text: string) => ui.text(text, { size: 12, color: "text-base" })
+  return ui.row({ gap: 4 }, cache.processed
+    ? [white(cache.processed), grey("processed incl. cache")]
+    : [grey("Cache"), white(cache.read ?? "0"), grey("read,"), white(cache.write ?? "0"), grey("write")])
+}
+
+function usageRow(label: string, text: string, percent: number | undefined, cache?: Cache) {
   const row = field(label, text, percent === undefined ? [] : [ui.text(`(${percent}%)`, { color: tone(percent) })])
-  return cache ? ui.col({ gap: 0 }, [row, ui.text(cache, { size: 12, color: "text-weak" })]) : row
+  return cache ? ui.col({ gap: 0 }, [row, cacheRow(cache)]) : row
 }
 
 function rows(status: Status | undefined, assistant: boolean): Row[] {

@@ -127,7 +127,7 @@ export default Plugin.define({
       ],
     }))
 
-    function Field(props: { label: string; value: string; percent?: number; cache?: string }) {
+    function Field(props: { label: string; value: string; percent?: number; cache?: { read?: string; write?: string; processed?: string } }) {
       const l = () => level(props.percent)
       return (
         <box flexDirection="column">
@@ -139,7 +139,17 @@ export default Plugin.define({
             </Show>
           </box>
           <Show when={props.cache}>
-            <text fg={color.muted}>{`  ${props.cache}`}</text>
+            {(c) => (
+              <text>
+                <span style={{ fg: color.muted }}>{c().processed ? "  " : "  Cache "}</span>
+                <span style={{ fg: color.base }}>{c().processed ?? c().read ?? "0"}</span>
+                <span style={{ fg: color.muted }}>{c().processed ? " processed incl. cache" : " read, "}</span>
+                <Show when={!c().processed}>
+                  <span style={{ fg: color.base }}>{c().write ?? "0"}</span>
+                  <span style={{ fg: color.muted }}>{" write"}</span>
+                </Show>
+              </text>
+            )}
           </Show>
         </box>
       )

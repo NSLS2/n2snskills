@@ -43,15 +43,15 @@ test("describeUsage takes the text and the percentage from quota_used, not used"
   assert.equal(u.day, "9.4M of 250M")
   assert.equal(u.dayPercent, 4)
   assert.equal(level(u.dayPercent), "ok")
-  assert.equal(u.dayCache, "1.8B processed incl. cache")
+  assert.deepEqual(u.dayCache, { processed: "1.8B" })
 })
 
 test("describeUsage shows the cache reads and writes from tokens", () => {
   const tokens = { input: 14_695, cache_read: 125_722_171, cache_write: 9_499_706, output: 307_817 }
   const u = periods({ limit: 250_000_000, used: 135_544_389, quota_used: 322_512, tokens })
-  assert.equal(u.dayCache, "Cache 125.7M read, 9.5M write")
+  assert.deepEqual(u.dayCache, { read: "125.7M", write: "9.5M" })
   assert.equal(periods({ limit: 100, used: 10, quota_used: 10, tokens: { cache_read: 0, cache_write: 0 } }).dayCache, undefined)
-  assert.equal(periods({ limit: 100, used: 10, quota_used: 10, tokens: { cache_read: "x", cache_write: 7 } }).dayCache, "Cache 0 read, 7 write")
+  assert.deepEqual(periods({ limit: 100, used: 10, quota_used: 10, tokens: { cache_read: "x", cache_write: 7 } }).dayCache, { read: "0", write: "7" })
   // with tokens present, no total is guessed from used
   assert.equal(periods({ limit: 100, used: 1000, quota_used: 10, tokens: { input: 10 } }).dayCache, undefined)
 })
@@ -64,7 +64,7 @@ test("describeUsage with used far above the limit stays ok when quota_used is sm
 
 test("describeUsage shows no processed line unless used is more than twice quota_used", () => {
   assert.equal(periods({ limit: 100, used: 20, quota_used: 10 }).dayCache, undefined)
-  assert.equal(periods({ limit: 100, used: 21, quota_used: 10 }).dayCache, "21 processed incl. cache")
+  assert.deepEqual(periods({ limit: 100, used: 21, quota_used: 10 }).dayCache, { processed: "21" })
   assert.equal(periods({ limit: 100, used: null, quota_used: 10 }).dayCache, undefined)
 })
 

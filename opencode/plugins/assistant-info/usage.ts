@@ -5,6 +5,9 @@
 // logged or kept. Every text in the answer is cleaned and cut before it is shown.
 import { clean, readSmall } from "./tokens.ts"
 
+/** The cache figures of a period, kept apart from their words so the panel can colour the numbers. */
+export type Cache = { read: string; write: string } | { processed: string }
+
 /** Short texts for the panel. `tier` is empty when the gateway gave no answer; `note` then says why. */
 export type Usage = {
   tier: string
@@ -13,8 +16,8 @@ export type Usage = {
   note: string
   dayPercent?: number
   monthPercent?: number
-  dayCache?: string
-  monthCache?: string
+  dayCache?: Cache
+  monthCache?: Cache
 }
 
 // A host name (letters, digits, dot, hyphen, underscore) or a bracketed IPv6 address, with an optional port:
@@ -41,7 +44,7 @@ function count(n: unknown): n is number {
 // that is present is never replaced by `used`, so a heavy cache user does not show as over quota.
 // `cache` shows the cache reads and writes from `tokens`; without `tokens` it says how much `used` is when that is
 // more than twice what counts.
-function period(value: unknown): { text: string; percent?: number; cache?: string } {
+function period(value: unknown): { text: string; percent?: number; cache?: Cache } {
   const v = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>
   const { limit, used } = v
   if (!count(limit)) return { text: "unknown" }
@@ -51,11 +54,11 @@ function period(value: unknown): { text: string; percent?: number; cache?: strin
   const t = (typeof v.tokens === "object" && v.tokens !== null ? v.tokens : {}) as Record<string, unknown>
   const read = count(t.cache_read) ? t.cache_read : 0
   const write = count(t.cache_write) ? t.cache_write : 0
-  const cache =
+  const cache: Cache | undefined =
     read + write > 0
-      ? `Cache ${compact.format(read)} read, ${compact.format(write)} write`
+      ? { read: compact.format(read), write: compact.format(write) }
       : !("tokens" in v) && "quota_used" in v && count(used) && used > 2 * figure
-        ? `${compact.format(used)} processed incl. cache`
+        ? { processed: compact.format(used) }
         : undefined
   return { text: `${compact.format(figure)} of ${compact.format(limit)}`, percent, ...(cache && { cache }) }
 }

@@ -1,6 +1,11 @@
 import { Rpc } from "@opencode/plugin/rpc"
 
 const strings = { type: "string" } as const
+const cacheSchema = {
+  type: "object",
+  properties: { read: strings, write: strings, processed: strings },
+  additionalProperties: false,
+} as const
 
 export const AssistantInfo = Rpc.define({
   id: "assistant-info",
@@ -30,8 +35,8 @@ export const AssistantInfo = Rpc.define({
               note: strings,
               dayPercent: { type: "number" },
               monthPercent: { type: "number" },
-              dayCache: strings,
-              monthCache: strings,
+              dayCache: cacheSchema,
+              monthCache: cacheSchema,
             },
             required: ["tier", "day", "month", "note"],
             additionalProperties: false,
