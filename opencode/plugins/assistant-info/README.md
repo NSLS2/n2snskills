@@ -78,6 +78,15 @@ Assistant mode (see above).
   are a few minutes behind. The GUI asks only for the `server-rpc` capability,
   and OpenCode asks the user to enable it the first time.
 
+- **TUI part** (`tui.tsx`): a sidebar panel for the terminal UI with the
+  OpenCode version, the AI gateway use (tier, today and this month, the share
+  used coloured green below 50%, amber up to 75%, red above) and the token
+  rows with the time left. It has none of the Assistant's pages or buttons.
+  It reads the token files and asks the gateway itself once a minute, in the
+  process that runs the terminal UI, so it needs no server RPC. With no
+  gateway token and no token files it shows no panel. The command
+  `/sessioninfo` refreshes it.
+
 It needs a router release with the app pages, a gateway release with
 `GET /usage/me` (without it the section says usage is not available), and
 OpenCode with GUI plugin contract 1.22 or newer. OpenCode's GUI plugin

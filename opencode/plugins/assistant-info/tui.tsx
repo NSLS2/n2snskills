@@ -1,0 +1,202 @@
+// NSLS-II session info for OpenCode v2 (TUI plugin): a sidebar panel with the OpenCode version, the user's AI
+// gateway use (tier, today and this month, with the share used coloured), and the NSLS-II API tokens this
+// session can see with the time each has left. Shown only when there is something to show: a session with
+// no gateway token and no token files gets no panel.
+//
+// Read-only. It reads the token files and asks the AI gateway for the user's own usage (see usage.ts), once a
+// minute, and never shows or keeps a token. The Assistant's own pages and buttons are in the GUI part.
+import { Plugin } from "@opencode/plugin/tui"
+import { TextAttributes, type RGBA } from "@opentui/core"
+import { createSignal, For, Show } from "solid-js"
+import { credsRoot, leftLabel, readTokens, type State, type TokenInfo } from "./tokens.ts"
+import { gatewayUsage, level, USAGE_NOTE, type Usage } from "./usage.ts"
+
+const REFRESH_MS = 60_000
+const TIMEOUT_MS = 4_000
+// Characters of the note on one line: the inside of the border and padding of a default-width sidebar.
+const NOTE_CHARS = 30
+
+type Color = RGBA | string
+
+function wrap(text: string, width: number): string[] {
+  const lines: string[] = []
+  let line = ""
+  for (const word of text.split(" ")) {
+    if (line && line.length + 1 + word.length > width) {
+      lines.push(line)
+      line = word
+    } else line = line ? `${line} ${word}` : word
+  }
+  return line ? [...lines, line] : lines
+}
+
+// Theme token by path; undefined when this theme does not have it.
+function pick(obj: unknown, path: string): unknown {
+  let cur: unknown = obj
+  for (const key of path.split(".")) {
+    if (typeof cur !== "object" || cur === null) return undefined
+    cur = (cur as Record<string, unknown>)[key]
+  }
+  return cur ?? undefined
+}
+
+export default Plugin.define({
+  id: "assistant-info",
+  setup(context) {
+    const root = credsRoot(process.env, process.getuid?.())
+    const [tokens, setTokens] = createSignal<TokenInfo[]>([])
+    const [gateway, setGateway] = createSignal<Usage | undefined>()
+    const [loaded, setLoaded] = createSignal(false)
+
+    // One read at a time; a caller that comes while a read runs waits for that read.
+    let running: Promise<void> | undefined
+    const refresh = (): Promise<void> => {
+      running ??= (async () => {
+        try {
+          const [list, usage] = await Promise.all([readTokens(root), gatewayUsage(process.env, TIMEOUT_MS)])
+          setTokens(list)
+          setGateway(usage)
+        } catch {
+          setTokens([])
+          setGateway(undefined)
+        } finally {
+          setLoaded(true)
+          running = undefined
+        }
+      })()
+      return running
+    }
+    void refresh()
+    const timer = setInterval(() => void refresh(), REFRESH_MS)
+
+    const t = context.theme
+    const color = {
+      base: pick(t, "text.base"),
+      muted: pick(t, "text.muted") ?? pick(t, "text.base"),
+      border: pick(t, "border.base") ?? pick(t, "text.muted"),
+      title: pick(t, "markdown.heading") ?? pick(t, "text.base"),
+      ok: pick(t, "text.feedback.success.base") ?? "#7fd98f",
+      soon: pick(t, "text.feedback.warning.base") ?? "#f5a742",
+      bad: pick(t, "text.feedback.error.base") ?? "#e06b75",
+      info: pick(t, "text.feedback.info.base") ?? "#57b5c2",
+    } as Record<string, Color>
+
+    const stateColor = (state: State): Color => {
+      switch (state) {
+        case "ok":
+          return color.ok
+        case "soon":
+          return color.soon
+        case "expired":
+        case "bad":
+        case "empty":
+          return color.bad
+        default:
+          return color.info
+      }
+    }
+
+    context.keymap.layer(() => ({
+      mode: "global",
+      commands: [
+        {
+          id: "assistant-info.refresh",
+          title: "Refresh NSLS-II session info",
+          group: "NSLS-II",
+          palette: true,
+          slash: { name: "sessioninfo" },
+          run: () => void refresh().catch(() => {}),
+        },
+      ],
+    }))
+
+    function Field(props: { label: string; value: string; percent?: number }) {
+      const l = () => level(props.percent)
+      return (
+        <box flexDirection="row" gap={1}>
+          <text fg={color.muted}>{props.label}</text>
+          <text fg={color.base}>{props.value}</text>
+          <Show when={l()}>
+            <text fg={color[l()!]}>{`(${props.percent}%)`}</text>
+          </Show>
+        </box>
+      )
+    }
+
+    function Gateway(props: { usage: Usage }) {
+      const u = () => props.usage
+      return (
+        <box flexDirection="column">
+          <text fg={color.title} attributes={TextAttributes.BOLD}>
+            AI gateway
+          </text>
+          <Show when={u().tier} fallback={<text fg={color.muted}>Usage not available</text>}>
+            <Field label="Tier" value={u().tier} />
+            <Field label="Today" value={u().day} percent={u().dayPercent} />
+            <Field label="This month" value={u().month} percent={u().monthPercent} />
+          </Show>
+          <For each={wrap(u().tier ? USAGE_NOTE : u().note, NOTE_CHARS)}>{(line) => <text fg={color.muted}>{line}</text>}</For>
+        </box>
+      )
+    }
+
+    function Tokens() {
+      return (
+        <box flexDirection="column">
+          <text fg={color.title} attributes={TextAttributes.BOLD}>
+            Tokens
+          </text>
+          <For each={tokens()}>
+            {(tok) => (
+              <box flexDirection="row" justifyContent="space-between">
+                <text>
+                  <span style={{ fg: stateColor(tok.state) }}>{`${tok.minutesLeft === undefined ? "○" : "●"} `}</span>
+                  <span style={{ fg: color.base }}>{tok.name}</span>
+                </text>
+                <text fg={tok.minutesLeft === undefined ? color.muted : stateColor(tok.state)}>{leftLabel(tok)}</text>
+              </box>
+            )}
+          </For>
+        </box>
+      )
+    }
+
+    function Panel() {
+      return (
+        <Show when={loaded() && (gateway() || tokens().length > 0)}>
+          <box
+            flexDirection="column"
+            border
+            borderStyle="rounded"
+            borderColor={color.border}
+            paddingX={1}
+            marginBottom={1}
+            gap={1}
+          >
+            <box flexDirection="column">
+              <text fg={color.title} attributes={TextAttributes.BOLD}>
+                NSLS-II
+              </text>
+              <Field label="OpenCode" value={context.app.version} />
+            </box>
+            <Show when={gateway()}>{(usage) => <Gateway usage={usage()} />}</Show>
+            <Show when={tokens().length > 0}>
+              <Tokens />
+            </Show>
+          </box>
+        </Show>
+      )
+    }
+
+    const unslot = context.ui.slot({ append: "sidebar.content", render: () => <Panel /> })
+
+    return () => {
+      clearInterval(timer)
+      try {
+        unslot()
+      } catch {
+        // the slot is already gone
+      }
+    }
+  },
+})

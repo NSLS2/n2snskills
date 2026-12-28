@@ -5,7 +5,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
-import { describeUsage, gatewayUsage } from "./usage.ts"
+import { describeUsage, gatewayUsage, level } from "./usage.ts"
 
 const ANSWER = {
   caller: { id: "00000000-0000-0000-0000-000000000000", name: "Alice Example", type: "user" },
@@ -122,4 +122,9 @@ test("gatewayUsage says why when the gateway refuses or fails", async () => {
     },
     async (env) => assert.equal((await gatewayUsage(env, 1000))?.note, "not available"),
   )
+})
+
+test("level is green below 50, amber up to 75 and red above, and nothing without a percentage", () => {
+  assert.deepEqual([0, 49, 50, 75, 76, 100].map(level), ["ok", "ok", "soon", "soon", "bad", "bad"])
+  assert.equal(level(undefined), undefined)
 })

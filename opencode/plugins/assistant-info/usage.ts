@@ -14,6 +14,14 @@ const HOST = /^([A-Za-z0-9._-]+|\[[0-9A-Fa-f:.]+\])(:\d{1,5})?$/
 
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 })
 
+export const USAGE_NOTE = "Note: AI Gateway usage metrics displayed here may lag behind usage."
+
+/** Green below 50%, amber up to 75%, red above. */
+export function level(percent: number | undefined): "ok" | "soon" | "bad" | undefined {
+  if (percent === undefined) return undefined
+  return percent < 50 ? "ok" : percent <= 75 ? "soon" : "bad"
+}
+
 function count(n: unknown): n is number {
   return typeof n === "number" && Number.isFinite(n) && n >= 0
 }

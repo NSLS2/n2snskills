@@ -5,6 +5,7 @@
   "exports": {
     ".": "./index.ts",
     "./rpc": "./rpc.ts",
+    "./tui": "./tui.tsx",
     "./gui-experimental": "./gui/plugin.toml"
   }
 }
