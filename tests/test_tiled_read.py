@@ -1255,6 +1255,19 @@ class ReadOnlyAudit(unittest.TestCase):
         for link in re.findall(r"\]\((references/[^)#]+)", text):
             self.assertTrue((_SKILL / link).is_file(), link)
 
+    def test_no_example_names_an_endstation_or_starts_a_script_with_python(self):
+        # An agent copies examples: a named endstation gets queried, "python3 script" fails on an old Python.
+        for doc in self.DOCS:
+            body = doc.read_text().split("---", 2)[-1]
+            self.assertEqual(
+                re.findall(r"\b(?:chx|smi)\b", body, re.IGNORECASE), [], doc.name
+            )
+            self.assertEqual(re.findall(r"python3? +\S*scripts/", body), [], doc.name)
+        self.assertIn(
+            "Do not start\none with `python` or `python3`", self.DOCS[0].read_text()
+        )
+        self.assertNotRegex(tiled_runs.EPILOG, r"\b(chx|smi)\b")
+
 
 class StartUp(unittest.TestCase):
     HEAVY = (

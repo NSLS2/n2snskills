@@ -5,9 +5,10 @@ metadata and their data, use its commands first (`SKILL.md`, "Which command
 answers what"): they fetch less and need no code. Each recipe here names the
 command that covers the same ground.
 
-`chx`, `smi`, `raw`, `migration`, `1234`, `UID` and the column names are
-examples; put in the real endstation and the catalog chosen as `SKILL.md`
-says ("Which catalog of runs to read"). `scripts/` is in this skill's directory:
+`ENDSTATION` stands for the endstation the user asked about; `raw`,
+`migration`, `1234`, `UID` and the column names are examples. Put in the real
+endstation and the catalog chosen as `SKILL.md` says ("Which catalog of runs
+to read"). `scripts/` is in this skill's directory:
 call the scripts by their full path. Every recipe only reads.
 
 The Python form comes first: it is the same for both kinds of catalog unless
@@ -62,23 +63,23 @@ whatever they are.
 ```bash
 scripts/tiled_py.py -c 'print(list(client))'
 scripts/tiled_py.py -c '
-for key, node in client["chx"].items():
+for key, node in client["ENDSTATION"].items():
     print(key, node.structure_family, [spec.name for spec in node.specs], len(node))
 '
 ```
 
 ```bash
 scripts/tiled_get.py /search 'fields==' 'page[limit]==100' | jq -r '.data[].id'
-scripts/tiled_get.py /search/chx 'fields==structure_family' 'fields==specs' \
+scripts/tiled_get.py /search/ENDSTATION 'fields==structure_family' 'fields==specs' \
   | jq -r '.data[] | [.id, .attributes.structure_family, (.attributes.specs | map(.name) | join(","))] | @tsv'
-scripts/tiled_get.py /search/chx/raw 'fields==' 'page[limit]==1' | jq '.meta.count'
+scripts/tiled_get.py /search/ENDSTATION/raw 'fields==' 'page[limit]==1' | jq '.meta.count'
 ```
 
 The root is small; list it whole. Never list a whole catalog of runs.
 
 ## The latest runs in a catalog
 
-The command: `scripts/tiled_runs.py runs chx/raw`.
+The command: `scripts/tiled_runs.py runs ENDSTATION/raw`.
 
 ```bash
 scripts/tiled_py.py -c '
@@ -95,7 +96,7 @@ def cell(value):  # a long value is cut and its length given
     text = str(value)
     return text if len(text) <= 60 else f"{text[:60]}... ({len(text)} characters)"
 zone = ZoneInfo("America/New_York")
-catalog = client["chx"]["raw"]
+catalog = client["ENDSTATION"]["raw"]
 if catalog.is_sql:  # PostgreSQL: the runs written last
     runs = list(catalog.values().tail(count))
 else:  # MongoDB: the runs measured last
@@ -129,11 +130,11 @@ Over HTTP, MongoDB-backed and then PostgreSQL-backed; only the catalog and
 the sort differ:
 
 ```bash
-scripts/tiled_get.py /search/chx/raw 'sort==-time' 'page[limit]==5' 'fields==metadata' \
+scripts/tiled_get.py /search/ENDSTATION/raw 'sort==-time' 'page[limit]==5' 'fields==metadata' \
     'select_metadata=={uid: start.uid, scan_id: start.scan_id, time: start.time, plan: start.plan_name, exit: stop.exit_status}' \
     'omit_links==true' \
   | TZ=America/New_York jq -c '.data[].attributes.metadata.selected | .time |= strflocaltime("%Y-%m-%d %H:%M")'
-scripts/tiled_get.py /search/smi/migration 'sort==-' 'page[limit]==5' 'fields==metadata' \
+scripts/tiled_get.py /search/ENDSTATION/migration 'sort==-' 'page[limit]==5' 'fields==metadata' \
     'select_metadata=={uid: start.uid, scan_id: start.scan_id, time: start.time, plan: start.plan_name, exit: stop.exit_status}' \
     'omit_links==true' \
   | TZ=America/New_York jq -c '[.data[].attributes.metadata.selected] | sort_by(-.time)[] | .time |= strflocaltime("%Y-%m-%d %H:%M")'
@@ -144,7 +145,7 @@ scripts/tiled_get.py /search/smi/migration 'sort==-' 'page[limit]==5' 'fields==m
 
 ## A run by scan ID
 
-The command: `scripts/tiled_runs.py runs smi/raw --scan-id 1234`.
+The command: `scripts/tiled_runs.py runs ENDSTATION/raw --scan-id 1234`.
 
 Scan IDs repeat: an endstation resets its counter, so one number can name
 several runs years apart, and some name dozens. Get all of them, then sort:
@@ -167,7 +168,7 @@ def cell(value):  # a long value is cut and its length given
     text = str(value)
     return text if len(text) <= 60 else f"{text[:60]}... ({len(text)} characters)"
 zone = ZoneInfo("America/New_York")
-found = client["smi"]["raw"].search(ScanID(1234, duplicates="all"))
+found = client["ENDSTATION"]["raw"].search(ScanID(1234, duplicates="all"))
 print(len(found), "runs have this scan ID")
 if len(found) > 300:
     raise SystemExit("Too many to sort here: ask the user for a date and add a TimeRange.")
@@ -180,8 +181,8 @@ for run in sorted(found.values(), key=lambda run: -run.start["time"])[:show]:
 ```
 
 A catalog also takes a uid, or the first characters of one:
-`client["smi"]["raw"]["UID"]`. It takes a scan ID too
-(`client["smi"]["raw"][1234]`), but use the search above: on a
+`client["ENDSTATION"]["raw"]["UID"]`. It takes a scan ID too
+(`client["ENDSTATION"]["raw"][1234]`), but use the search above: on a
 PostgreSQL-backed catalog that shortcut returns the run written last, which
 in a `migration` can be the oldest run with that scan ID.
 
@@ -189,7 +190,7 @@ Over HTTP, ask for the largest page and let `jq` sort; the count comes
 first, and if it is above 300 the page does not hold them all:
 
 ```bash
-scripts/tiled_get.py /search/smi/raw 'filter[eq][condition][key]==start.scan_id' \
+scripts/tiled_get.py /search/ENDSTATION/raw 'filter[eq][condition][key]==start.scan_id' \
     'filter[eq][condition][value]==1234' 'page[limit]==300' 'fields==metadata' \
     'select_metadata=={uid: start.uid, scan_id: start.scan_id, time: start.time, plan: start.plan_name, exit: stop.exit_status}' \
     'omit_links==true' \
@@ -198,7 +199,7 @@ scripts/tiled_get.py /search/smi/raw 'filter[eq][condition][key]==start.scan_id'
 
 ## The metadata of one run
 
-The command: `scripts/tiled_runs.py run smi/raw/UID`.
+The command: `scripts/tiled_runs.py run ENDSTATION/raw/UID`.
 
 A run's node is addressed by its uid. A start document can hold dozens of
 keys and many kilobytes (`plan_args` often holds the full description of
@@ -223,7 +224,7 @@ def pick(doc, path):  # "plan_args.num" reaches inside
         doc = doc[part]
     return doc
 zone = ZoneInfo("America/New_York")
-run = client["smi"]["raw"]["UID"]
+run = client["ENDSTATION"]["raw"]["UID"]
 start, stop = run.start, run.metadata.get("stop") or {}
 shown = ["scan_id", "uid", "time", "plan_name", "sample_name", "detectors", "motors", "num_points", *extra]
 when = datetime.fromtimestamp(start["time"], zone).strftime("%Y-%m-%d %H:%M:%S %Z")
@@ -260,14 +261,14 @@ keys whose names contain it.
 The whole document over HTTP, without its long values:
 
 ```bash
-scripts/tiled_get.py /metadata/smi/raw/UID 'fields==metadata' 'omit_links==true' \
+scripts/tiled_get.py /metadata/ENDSTATION/raw/UID 'fields==metadata' 'omit_links==true' \
   | jq '.data.attributes.metadata | .start |= with_entries(select((.value | tostring | length) < 300)) | {start, stop}'
 ```
 
 Over HTTP, let the server select named fields:
 
 ```bash
-scripts/tiled_get.py /metadata/smi/raw/UID 'fields==metadata' 'omit_links==true' \
+scripts/tiled_get.py /metadata/ENDSTATION/raw/UID 'fields==metadata' 'omit_links==true' \
     'select_metadata=={plan: start.plan_name, detectors: start.detectors, exit: stop.exit_status, events: stop.num_events}' \
   | jq '.data.attributes.metadata.selected'
 ```
@@ -279,7 +280,7 @@ them to identify the run or correct it.
 
 ## Runs that match metadata or a time range
 
-The command: `scripts/tiled_runs.py runs chx/raw --since ... --where plan_name=count`.
+The command: `scripts/tiled_runs.py runs ENDSTATION/raw --since ... --where plan_name=count`.
 
 Run these searches on a MongoDB-backed `raw` where the endstation has one,
 whichever catalog you read the runs from afterwards. Give a time range
@@ -302,7 +303,7 @@ def cell(value):  # a long value is cut and its length given
     text = str(value)
     return text if len(text) <= 60 else f"{text[:60]}... ({len(text)} characters)"
 zone = ZoneInfo("America/New_York")
-found = client["chx"]["raw"].search(
+found = client["ENDSTATION"]["raw"].search(
     TimeRange(since="2026-12-10 18:00", until="2026-12-11 08:00", timezone="America/New_York"))
 found = found.search(Key("start.plan_name") == "count")  # leave out for every run in the window
 print(len(found), "runs")
@@ -326,7 +327,7 @@ so work the number out first (the Python form does it for you). Filters
 combine.
 
 ```bash
-scripts/tiled_get.py /search/chx/raw 'filter[eq][condition][key]==start.plan_name' \
+scripts/tiled_get.py /search/ENDSTATION/raw 'filter[eq][condition][key]==start.plan_name' \
     'filter[eq][condition][value]=="count"' \
     'filter[comparison][condition][operator]==ge' 'filter[comparison][condition][key]==start.time' \
     'filter[comparison][condition][value]==1797000000' \
@@ -342,14 +343,14 @@ yourself.
 
 ## The streams and columns of a run
 
-The command: `scripts/tiled_runs.py columns smi/raw/UID`.
+The command: `scripts/tiled_runs.py columns ENDSTATION/raw/UID`.
 
 `run.v2` gives the same layout for both kinds of catalog:
 
 ```bash
 scripts/tiled_py.py -c '
 import math
-run = client["smi"]["raw"]["UID"]
+run = client["ENDSTATION"]["raw"]["UID"]
 print(list(run))
 for name, column in run.v2["primary"]["data"].items():
     megabytes = math.prod(column.shape) * column.dtype.itemsize / 1e6
@@ -361,16 +362,16 @@ Over HTTP the columns are in a different place for the two kinds of
 catalog. MongoDB-backed, then PostgreSQL-backed:
 
 ```bash
-scripts/tiled_get.py /search/smi/raw/UID 'fields==specs' | jq -r '.data[].id'
-scripts/tiled_get.py /search/smi/raw/UID/primary/data 'fields==structure' 'page[limit]==100' \
+scripts/tiled_get.py /search/ENDSTATION/raw/UID 'fields==specs' | jq -r '.data[].id'
+scripts/tiled_get.py /search/ENDSTATION/raw/UID/primary/data 'fields==structure' 'page[limit]==100' \
   | jq -r '.data[] | [.id, (.attributes.structure.shape | tostring), .attributes.structure.data_type.kind] | @tsv'
-scripts/tiled_get.py /search/smi/migration/UID/primary 'fields==structure' 'page[limit]==100' \
+scripts/tiled_get.py /search/ENDSTATION/migration/UID/primary 'fields==structure' 'page[limit]==100' \
   | jq -r '.data[] | if .attributes.structure.columns then "\(.id) (table): \(.attributes.structure.columns | join(", "))" else "\(.id)\t\(.attributes.structure.shape | tostring)\t\(.attributes.structure.data_type.kind)" end'
 ```
 
 ## Read a little data
 
-The command: `scripts/tiled_runs.py read smi/raw/UID --columns COLUMN`.
+The command: `scripts/tiled_runs.py read ENDSTATION/raw/UID --columns COLUMN`.
 
 Look at the shapes and sizes first (the recipe above), then read a slice:
 the first few events of a column, or a corner of one frame. Slicing a column
@@ -384,7 +385,7 @@ from zoneinfo import ZoneInfo
 rows = 5               # events to read; raise it for more of a scalar column
 columns = ("COLUMN",)  # scalar columns to read
 zone = ZoneInfo("America/New_York")
-data = client["smi"]["raw"]["UID"].v2["primary"]["data"]
+data = client["ENDSTATION"]["raw"]["UID"].v2["primary"]["data"]
 for seconds in data["time"][:rows]:
     print(datetime.fromtimestamp(float(seconds), zone).strftime("%Y-%m-%d %H:%M:%S %Z"))
 for name in columns:
