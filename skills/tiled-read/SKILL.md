@@ -20,12 +20,17 @@ send only the fields named, so it is also the cheapest on the server and on
 this conversation. The other two are for what it does not cover; their
 recipes are in [references/recipes.md](references/recipes.md).
 
-All run with [uv](https://docs.astral.sh/uv/). `scripts/...` is relative to
-this skill's directory, not to where you are, so call the scripts by their
-full path. Use them in place of `curl`, `http` and a client you build
-yourself: they read the server address from the site file and the token from
-its file, send the token only to that server, and keep it off the command
-line.
+**Run each script as a program, by its full path**, with nothing in front of
+it: `/path/to/skills/tiled-read/scripts/tiled_runs.py catalogs`. Do not start
+one with `python` or `python3`. The script's first line starts it with
+[uv](https://docs.astral.sh/uv/), which supplies the Python version and the
+packages it needs; the system Python is often too old and fails with a
+`SyntaxError` before any request is made. `scripts/...` in this skill is
+relative to the skill's directory, not to where you are.
+
+Use them in place of `curl`, `http` and a client you build yourself: they
+read the server address from the site file and the token from its file, send
+the token only to that server, and keep it off the command line.
 
 ## Site data
 
@@ -72,9 +77,13 @@ to pass on is `bla tiled-login`, not the one a script names.
 - A **container** holds other nodes; an **array** or **table** holds data.
   Every node has a structure family, `specs` that say what it represents,
   and `metadata`.
-- The root holds one container per endstation, in lower case (`chx`, `smi`;
-  a beamline with several endstations has one for each). If the user's name
-  for it is not there, list the root and say what you found; do not guess.
+- The root holds one container per endstation, named in lower case (a
+  beamline with several endstations has one for each).
+  `scripts/tiled_runs.py catalogs` lists them. If the user's name for it is
+  not there, say what you found; do not guess.
+- **`ENDSTATION` in this skill stands for the endstation the user asked
+  about.** If they named none, ask which one, or list the root and ask; do
+  not pick one yourself.
 - Under an endstation are its catalogs. A container with the spec
   `CatalogOfBlueskyRuns` holds Bluesky runs keyed by uid, usually `raw` and
   sometimes also `migration`. Other containers (`sandbox`, `processed` and
@@ -91,7 +100,7 @@ different databases stand behind catalogs, and either catalog can be behind
 the other. Before reading runs at an endstation, look it up once:
 
 ```bash
-scripts/tiled_runs.py catalogs chx
+scripts/tiled_runs.py catalogs ENDSTATION
 ```
 
 It prints one line per catalog (its database, about how many runs, its
@@ -121,15 +130,15 @@ or when a request is slow or answers HTTP 500.
 
 | Question | Command | Prints |
 | --- | --- | --- |
-| What is at CHX, which catalog? | `catalogs chx` | One line per catalog, and which to read |
-| The latest runs | `runs chx/raw` | 5 runs: scan ID, uid, start time, plan, exit status |
-| The last run that succeeded | `runs chx/raw --exit-status success --count 1` | That run, and how many newer ones were left out |
-| Scan 1234 | `runs smi/raw --scan-id 1234` | Every run with that scan ID, newest first |
-| Last night, a plan, a sample | `runs chx/raw --since ... --until ... --where plan_name=count` | The runs that match, and how many |
-| Tell me about this run | `run chx/raw/UID` | A summary, the streams, the names of the other keys |
-| One setting of a run | `run chx/raw/UID --keys exposure_time` | The summary and that value |
-| What was recorded? | `columns chx/raw/UID` | Each column's shape, type and size |
-| Some values | `read chx/raw/UID --columns motor_x` | The first 5 events, with times |
+| What is at this endstation, which catalog? | `catalogs ENDSTATION` | One line per catalog, and which to read |
+| The latest runs | `runs ENDSTATION/raw` | 5 runs: scan ID, uid, start time, plan, exit status |
+| The last run that succeeded | `runs ENDSTATION/raw --exit-status success --count 1` | That run, and how many newer ones were left out |
+| Scan 1234 | `runs ENDSTATION/raw --scan-id 1234` | Every run with that scan ID, newest first |
+| Last night, a plan, a sample | `runs ENDSTATION/raw --since ... --until ... --where plan_name=count` | The runs that match, and how many |
+| Tell me about this run | `run ENDSTATION/raw/UID` | A summary, the streams, the names of the other keys |
+| One setting of a run | `run ENDSTATION/raw/UID --keys exposure_time` | The summary and that value |
+| What was recorded? | `columns ENDSTATION/raw/UID` | Each column's shape, type and size |
+| Some values | `read ENDSTATION/raw/UID --columns motor_x` | The first 5 events, with times |
 
 ### Choosing the arguments
 

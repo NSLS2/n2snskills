@@ -42,10 +42,12 @@ SUMMARY = ("sample_name", "detectors", "motors", "num_points")
 EPILOG = """\
 What each command prints, and what to add for more:
 
+ENDSTATION is the name of the endstation asked about, as "catalogs" lists it.
+
   catalogs              the names at the top of the tree
-  catalogs chx          each catalog of the endstation: its database, how many runs, its newest run,
+  catalogs ENDSTATION   each catalog of the endstation: its database, how many runs, its newest run,
                         and which of raw and migration is behind. Run this once before reading runs.
-  runs chx/raw          the 5 latest runs, one line each: scan ID, uid, start time, plan, exit status
+  runs ENDSTATION/raw   the 5 latest runs, one line each: scan ID, uid, start time, plan, exit status
       --count 25            more of them (300 at most)
       --keys sample_name,plan_args.num
                             start keys to add to each line; a dot reaches inside a key
@@ -56,14 +58,16 @@ What each command prints, and what to add for more:
                             runs whose start key has that value; may be given more than once
       --finished            leave out runs that have no stop document; aborted and failed runs stay
       --exit-status success only runs that ended that way: success, abort or fail
-  run chx/raw/UID       a summary of one run, its streams, the size of its start document and the
+  run ENDSTATION/raw/UID
+                        a summary of one run, its streams, the size of its start document and the
                         names of its other keys. Take key names from here; do not guess them.
       --keys exposure_time,plan_args.num    the values of those keys as well
       --all                 every key of the start document, and the stop document
       --max-chars 5000      print values up to that length (longer ones give their length only)
-  columns chx/raw/UID   the columns of the primary stream: shape, type and size in MB
+  columns ENDSTATION/raw/UID
+                        the columns of the primary stream: shape, type and size in MB
       --stream baseline     another stream
-  read chx/raw/UID --columns det_intensity,motor_x
+  read ENDSTATION/raw/UID --columns det_intensity,motor_x
                         the first 5 events of those columns, with their times
       --rows 100 --start 50 more events, from a later one
       --csv                 as CSV text (scalar columns only)
@@ -578,13 +582,13 @@ def parser() -> argparse.ArgumentParser:
     one.add_argument(
         "path",
         nargs="?",
-        help="an endstation, such as chx; leave out for the top of the tree",
+        help="the name of an endstation; leave out to list the names at the top of the tree",
     )
 
     one = commands.add_parser(
         "runs", parents=[common], help="list runs of a catalog, newest first"
     )
-    one.add_argument("path", help="a catalog of runs, such as chx/raw")
+    one.add_argument("path", help="a catalog of runs: ENDSTATION/raw")
     one.add_argument(
         "--count", type=int, default=5, help="how many runs (default 5, 300 at most)"
     )
@@ -622,7 +626,7 @@ def parser() -> argparse.ArgumentParser:
         parents=[common],
         help="a summary of one run, or chosen keys, or all of it",
     )
-    one.add_argument("path", help="a run, such as chx/raw/UID (the whole uid)")
+    one.add_argument("path", help="a run: ENDSTATION/raw/UID (the whole uid)")
     one.add_argument(
         "--keys",
         help="start keys to print as well, comma-separated; a.b reaches inside",
@@ -639,13 +643,13 @@ def parser() -> argparse.ArgumentParser:
     one = commands.add_parser(
         "columns", parents=[common], help="the columns of a stream: shape, type, size"
     )
-    one.add_argument("path", help="a run, such as chx/raw/UID")
+    one.add_argument("path", help="a run: ENDSTATION/raw/UID")
     one.add_argument("--stream", default="primary")
 
     one = commands.add_parser(
         "read", parents=[common], help="a few events of chosen columns"
     )
-    one.add_argument("path", help="a run, such as chx/raw/UID")
+    one.add_argument("path", help="a run: ENDSTATION/raw/UID")
     one.add_argument("--columns", required=True, help="column names, comma-separated")
     one.add_argument("--stream", default="primary")
     one.add_argument("--rows", type=int, default=5, help="how many events (default 5)")

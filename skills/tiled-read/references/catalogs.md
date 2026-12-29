@@ -51,7 +51,7 @@ The lookup in `SKILL.md` ("Which catalog of runs to read") prints it for
 every catalog of an endstation. Over HTTP, read the spec versions:
 
 ```bash
-scripts/tiled_get.py /search/chx 'fields==specs' \
+scripts/tiled_get.py /search/ENDSTATION 'fields==specs' \
   | jq -r '.data[] | [.id, (.attributes.specs | map(.name + " " + (.version // "")) | join(","))] | @tsv'
 ```
 
@@ -63,7 +63,7 @@ start time.
 
 ```bash
 scripts/tiled_py.py -c '
-endstation = client["chx"]
+endstation = client["ENDSTATION"]
 newest = endstation["raw"].sort(("time", -1)).keys().first()
 print("migration has the newest run of raw" if newest in endstation["migration"]
       else "migration is behind raw: it does not have " + newest)
@@ -74,11 +74,11 @@ Over HTTP, tell "not there" (HTTP 404) from a request that failed for another
 reason; only the first means behind:
 
 ```bash
-if ! reply=$(scripts/tiled_get.py /search/chx/raw 'sort==-time' 'page[limit]==1' 'fields=='); then
+if ! reply=$(scripts/tiled_get.py /search/ENDSTATION/raw 'sort==-time' 'page[limit]==1' 'fields=='); then
   echo "could not tell: the request for raw failed"
 elif uid=$(jq -r '.data[0].id // empty' <<<"$reply"); [ -z "$uid" ]; then
   echo "raw is empty"
-elif err=$(scripts/tiled_get.py /metadata/chx/migration/"$uid" 'fields==' 2>&1 >/dev/null); then
+elif err=$(scripts/tiled_get.py /metadata/ENDSTATION/migration/"$uid" 'fields==' 2>&1 >/dev/null); then
   echo "migration has the newest run of raw"
 elif grep -q 'HTTP 404' <<<"$err"; then
   echo "migration is behind raw"
