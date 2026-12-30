@@ -81,7 +81,7 @@ automatically via `gh pr view`.
 | `--loose` | Match any username containing "copilot" (case-insensitive) instead of the exact bot login |
 | `--json` | Emit raw merged JSON instead of formatted markdown |
 | `--status` | One short report: has Copilot reviewed the pull request's current head commit, and what is it doing now? Exit 0 reviewed, 11 in progress (requested, or its run has started), 10 waiting (nothing seen), 13 failed (its run failed, no review) |
-| `--wait` | Poll until Copilot has reviewed the current head commit, printing one line per poll. Exit 0 reviewed, 12 time limit (or a closed or draft pull request, or no sign Copilot was asked), 13 its run failed. Run it **in the background** (see below) |
+| `--wait` | Poll until Copilot has reviewed the current head commit, printing one line per poll. Exit 0 reviewed, 12 time limit (or a closed pull request, a draft with no sign Copilot was asked, or no sign Copilot was asked), 13 its run failed. Run it **in the background** (see below) |
 | `--fetch` | With `--wait`: when the review has arrived, print it (the same output as the plain fetch) |
 | `--timeout MIN`, `--interval SEC`, `--grace SEC` | `--wait` limits: 15 minutes, 30 seconds between polls, and give up after 240 seconds if nothing shows Copilot was asked |
 
@@ -225,8 +225,10 @@ When it ends, read the exit code and the last lines:
 - **0, reviewed**: the review follows (with `--fetch`). Work through it (see
   Workflow).
 - **12, gave up**: the output says why. A time limit of 15 minutes (Copilot is
-  slow), a pull request that is closed or a draft, or "no sign that Copilot was
-  asked" after 240 seconds (the repository may not review new pushes). Tell the
+  slow), a pull request that is closed, a draft with no sign that Copilot was
+  asked (a review requested by hand runs on a draft, and the wait goes on for
+  it), or "no sign that Copilot was asked" after 240 seconds (the repository
+  may not review new pushes). Tell the
   user, and ask them to re-request the review (Reviewers menu on the pull
   request) or whether to keep waiting. **Never request it yourself.** Do not
   present older reviews as the answer to the new push.
