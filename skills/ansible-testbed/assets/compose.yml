@@ -1,9 +1,12 @@
 ---
 # Podman variant: N bare systemd+sshd targets for running Ansible against.
-# Podman auto-configures cgroups for any container whose command is /sbin/init,
-# so `privileged: true` is all that's needed.
+# Podman sets up systemd by itself for any container whose command is
+# /sbin/init, so no `privileged: true`: under rootless podman it can fail on
+# host devices the user cannot read. If a task needs more (sysctl, mounts,
+# firewall), add the one capability it names with `cap_add:`.
 #
 # FOR DOCKER: systemd needs more setup. Add to EACH service:
+#     privileged: true
 #     cgroup: host
 #     tmpfs: [/run, /run/lock]
 #     volumes: [ "/sys/fs/cgroup:/sys/fs/cgroup:rw", ... ]
@@ -15,16 +18,18 @@
 #   - 127.0.0.1:<port>:22     -> how Ansible SSHes in (unique host port each)
 #
 # Usage (macOS/podman: export DOCKER_HOST at the podman machine socket first):
-#   podman-compose -f compose.yml up -d
+#   ./tb podman-compose -f compose.yml up -d    (./tb: see SKILL.md, Prerequisites)
 services:
   db1:
     build: ./almalinux            # dir containing the Containerfile
     hostname: db-target-1
-    privileged: true
     volumes:
       # :ro,z -> the z is required on SELinux hosts (RHEL/Fedora) or sshd can't read it
       - ./ssh/authorized_keys:/root/.ssh/authorized_keys:ro,z
       - db1_data:/var/lib/pgsql   # named volume: data survives up/down (omit for ephemeral)
+      # Only for roles that reboot the host (create the file first; see SKILL.md):
+      # - ./state/db1:/var/lib/testbed-boot:z
+      # - ./state/db1/boot_id:/proc/sys/kernel/random/boot_id:z
     ports:
       - 127.0.0.1:2221:22         # Ansible SSH (loopback only)
       - 127.0.0.1:5432:5432       # service port, reachable once the playbook installs it
@@ -42,7 +47,6 @@ services:
   db2:
     build: ./almalinux
     hostname: db-target-2
-    privileged: true
     volumes:
       - ./ssh/authorized_keys:/root/.ssh/authorized_keys:ro,z
       - db2_data:/var/lib/pgsql

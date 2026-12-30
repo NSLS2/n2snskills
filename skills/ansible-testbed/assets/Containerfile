@@ -10,12 +10,15 @@
 # keys can be added without rebuilding. StrictModes is disabled so sshd accepts
 # the bind-mounted file regardless of host-side ownership — fine for a LOCAL
 # lab, never do this in production.
-FROM almalinux/9-init
-# Alternatives: rockylinux/rockylinux:9-init, redhat/ubi9-init
+# Full name with the registry: a short name fails where podman has no
+# unqualified-search registries configured.
+FROM docker.io/almalinux/9-init
+# Alternatives: docker.io/rockylinux/rockylinux:9-init, docker.io/redhat/ubi9-init
 #
 # `9-init` is a ROLLING tag — a rebuild weeks later may pull a newer OS and
 # silently change behavior. For a reproducible testbed, pin to a digest:
-#   FROM almalinux/9-init@sha256:<digest>   # get it: podman image inspect --format '{{.Digest}}' almalinux/9-init
+#   FROM docker.io/almalinux/9-init@sha256:<digest>
+#   get it: podman image inspect --format '{{.Digest}}' docker.io/almalinux/9-init
 
 RUN dnf -y install openssh-server python3 sudo && \
     dnf clean all && \
@@ -24,6 +27,24 @@ RUN dnf -y install openssh-server python3 sudo && \
     mkdir -p /root/.ssh && chmod 700 /root/.ssh && \
     sed -i '/^#\?StrictModes/d' /etc/ssh/sshd_config && \
     echo 'StrictModes no' >> /etc/ssh/sshd_config
+
+# Only for roles that reboot the host: writes a new boot ID at each boot, so
+# ansible.builtin.reboot sees the reboot. Does nothing unless compose mounts the
+# boot ID file (see compose.yml and SKILL.md, "Roles that reboot the host").
+RUN printf '%s\n' \
+    '[Unit]' \
+    'Description=Give this container its own boot ID' \
+    'DefaultDependencies=no' \
+    'ConditionPathExists=/var/lib/testbed-boot/boot_id' \
+    'Before=sysinit.target' \
+    '[Service]' \
+    'Type=oneshot' \
+    'RemainAfterExit=yes' \
+    "ExecStart=/bin/sh -c 'cat /proc/sys/kernel/random/uuid > /var/lib/testbed-boot/boot_id'" \
+    '[Install]' \
+    'WantedBy=sysinit.target' \
+    > /etc/systemd/system/container-boot-id.service && \
+    systemctl enable container-boot-id.service
 
 EXPOSE 22
 CMD ["/sbin/init"]

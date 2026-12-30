@@ -1,0 +1,17 @@
+# Tools the testbed runs, pinned. uv.lock holds the exact versions and hashes;
+# run them with `uv run --locked` (see SKILL.md, "Prerequisites").
+[project]
+name = "ansible-testbed-tools"
+version = "0"
+description = "Locked tools for the ansible-testbed skill"
+# ansible-core 2.15 runs on Python 3.9 to 3.11 only.
+requires-python = ">=3.9,<3.12"
+dependencies = [
+    "ansible-core==2.15.13",
+    "podman-compose==1.6.0",
+]
+
+[tool.uv]
+package = false
+# Ignore releases newer than this when the lock is regenerated.
+exclude-newer = "2026-12-01T00:00:00Z"
