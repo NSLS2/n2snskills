@@ -41,7 +41,7 @@ const periods = (day: unknown) => describeUsage({ tier: "t", day, month: { limit
 test("describeUsage takes the text and the percentage from quota_used, not used", () => {
   const u = periods({ limit: 250_000_000, used: 1_830_000_000, quota_used: 9_400_000 })
   assert.equal(u.day, "9.4M of 250M")
-  assert.equal(u.dayPercent, 4)
+  assert.equal(u.dayPercent, 3)
   assert.equal(level(u.dayPercent), "ok")
   assert.deepEqual(u.dayCache, { processed: "1.8B" })
 })
@@ -200,6 +200,12 @@ test("gatewayUsage says why when the gateway refuses or fails", async () => {
     },
     async (env) => assert.equal((await gatewayUsage(env, 1000))?.note, "not available"),
   )
+})
+
+test("describeUsage rounds the percentage down, so it never shows more than was used", () => {
+  assert.equal(periods({ limit: 1000, quota_used: 496 }).dayPercent, 49)
+  assert.equal(periods({ limit: 1000, quota_used: 995 }).dayPercent, 99)
+  assert.equal(periods({ limit: 1000, quota_used: 1000 }).dayPercent, 100)
 })
 
 test("level is green below 50, amber up to 75 and red above, and nothing without a percentage", () => {

@@ -32,7 +32,7 @@ const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFra
 
 export const USAGE_NOTE = "Note: AI Gateway usage metrics displayed here may lag behind usage. Costs are approximate."
 
-/** Green below 50%, amber up to 75%, red above. */
+/** Green below 50%, amber up to 75%, red above, on the whole percent shown (rounded down, so 100% only when the quota is used up). */
 export function level(percent: number | undefined): "ok" | "soon" | "bad" | undefined {
   if (percent === undefined) return undefined
   return percent < 50 ? "ok" : percent <= 75 ? "soon" : "bad"
@@ -54,7 +54,7 @@ function period(value: unknown): { text: string; percent?: number; cache?: Cache
   if (!count(limit)) return { text: "unknown" }
   const figure = "quota_used" in v ? v.quota_used : used
   if (!count(figure)) return { text: `${compact.format(limit)} limit, use not known` }
-  const percent = limit > 0 ? Math.min(100, Math.round((figure / limit) * 100)) : 100
+  const percent = limit > 0 ? Math.min(100, Math.floor((figure / limit) * 100)) : 100
   const t = (typeof v.tokens === "object" && v.tokens !== null ? v.tokens : {}) as Record<string, unknown>
   const read = count(t.cache_read) ? t.cache_read : 0
   const write = count(t.cache_write) ? t.cache_write : 0

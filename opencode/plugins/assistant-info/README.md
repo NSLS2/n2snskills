@@ -89,11 +89,11 @@ Assistant mode (see above).
 
 - **TUI part** (`tui.tsx`): a sidebar panel for the terminal UI with the
   OpenCode version, the AI gateway use (tier, today and this month, the share
-  used coloured green below 50%, amber up to 75%, red above, and the cache reads
-  and writes) and the token
-  rows with the time left. It has none of the Assistant's pages or buttons.
-  It reads the token files and asks the gateway itself once a minute, in the
-  process that runs the terminal UI, so it needs no server RPC. With no
+  used, rounded down, coloured green below 50%, amber up to 75%, red above,
+  and the cache reads and writes) and the token rows with the time left. It
+  has none of the Assistant's pages or buttons. It reads the token files and
+  asks the gateway itself once a minute, in the process that runs the terminal
+  UI, so it needs no server RPC. With no
   gateway token and no token files it shows no panel. The command
   `/sessioninfo` refreshes it.
 
