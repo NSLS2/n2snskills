@@ -750,9 +750,13 @@ def wait_for_review(
                 )
                 return EXIT_FAILED
             # A draft is skipped by the automatic review, but a review that was asked for by hand runs on one: give
-            # up on a draft only while nothing shows Copilot was asked or started.
+            # up on a draft only while nothing shows Copilot was asked or started. An earlier failed round that was
+            # ignored above is a sign it was asked: a new round may follow, so keep the usual grace period.
             if s["pr_state"] != "open" or (
-                s["draft"] and s["state"] == "waiting" and not seen_activity
+                s["draft"]
+                and s["state"] == "waiting"
+                and not seen_activity
+                and not s.get("ignored")
             ):
                 print_notes(s)
                 print(
