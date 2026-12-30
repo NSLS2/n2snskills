@@ -28,8 +28,9 @@ PR_NUMBER       optional; if omitted, resolved from the current branch's PR
                   13  failed (its review run failed and no review came)
 --wait          poll until Copilot has reviewed the CURRENT head commit and
                 print one line per poll (a background command can run it and
-                be told when it ends). Exit 0 reviewed; 12 time limit, a closed
-                or draft PR, or no sign that Copilot was asked; 13 its run failed
+                be told when it ends). Exit 0 reviewed; 12 time limit, a closed PR,
+                a draft PR with no sign that Copilot was asked, or no sign
+                that Copilot was asked; 13 its run failed
 --fetch         with --wait: then print the review (as without --status)
 --timeout MIN   --wait time limit in minutes (default 15)
 --interval SEC  --wait seconds between polls (default 30, at least 10)
@@ -688,8 +689,8 @@ def wait_for_review(
     now=lambda: dt.datetime.now(dt.UTC),
 ) -> int:
     """Poll until Copilot has reviewed the CURRENT head commit. One line per poll on stdout, so the output shows how
-    the review went. Returns 0 reviewed, EXIT_TIMEOUT (time limit, a closed or draft pull request, or no sign that
-    Copilot was asked within `grace` seconds) or EXIT_FAILED (Copilot's run failed).
+    the review went. Returns 0 reviewed, EXIT_TIMEOUT (time limit, a closed pull request, a draft with no sign that
+    Copilot was asked, or no sign that Copilot was asked within `grace` seconds) or EXIT_FAILED (Copilot's run failed).
 
     The time limit applies to every request of the wait, and is lifted when the wait ends so that a fetch that
     follows is not cut short by it.
@@ -748,10 +749,24 @@ def wait_for_review(
                     flush=True,
                 )
                 return EXIT_FAILED
-            if s["pr_state"] != "open" or s["draft"]:
+            # A draft is skipped by the automatic review, but a review that was asked for by hand runs on one: give
+            # up on a draft only while nothing shows Copilot was asked or started. An earlier failed round that was
+            # ignored above is a sign it was asked: a new round may follow, so keep the usual grace period.
+            if s["pr_state"] != "open" or (
+                s["draft"]
+                and s["state"] == "waiting"
+                and not seen_activity
+                and not s.get("ignored")
+            ):
                 print_notes(s)
                 print(
-                    "Not waiting: Copilot does not review this pull request now.",
+                    "Not waiting: Copilot does not review this pull request now"
+                    + (
+                        ""
+                        if s["pr_state"] != "open"
+                        else " (a draft, and nothing shows Copilot was asked: request the review, or mark it ready)"
+                    )
+                    + ".",
                     flush=True,
                 )
                 return EXIT_TIMEOUT

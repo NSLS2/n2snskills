@@ -1123,9 +1123,84 @@ class Wait(Progress):
         self.assertEqual((code, clock.sleeps), (12, []))
         self.assertIn("Not waiting", out)
 
-    def test_a_draft_is_not_waited_for(self):
+    def test_a_draft_nobody_asked_copilot_to_review_is_not_waited_for(self):
         self.put([], pr=pr_object(draft=True))
-        self.assertEqual(self.wait(Clock([]))[0], 12)
+        code, out = self.wait(Clock([]))
+        self.assertEqual(code, 12)
+        self.assertIn("a draft", out)
+
+    def test_a_draft_that_copilot_was_asked_to_review_is_waited_for(self):
+        # An automatic review skips a draft, but one asked for by hand runs on it.
+        draft = pr_object(draft=True)
+        events = [ev_requested("2026-11-01T10:00:00Z")]
+        started = ev_started("2026-11-01T10:00:30Z")
+        self.put(events, pr=draft)
+        clock = Clock(
+            [
+                lambda: self.put(
+                    events + [started], pr=draft, run=copilot_run_fixture()
+                ),
+                lambda: self.put(
+                    events + [started, ev_reviewed("2026-11-01T10:09:00Z")],
+                    pr=draft,
+                    reviews=[review(1, BOT, HEAD, submitted="2026-11-01T10:09:00Z")],
+                    run=copilot_run_fixture("completed", "success"),
+                ),
+            ]
+        )
+        code, out = self.wait(clock)
+        self.assertEqual(code, 0)
+        self.assertNotIn("Not waiting", out)
+        self.assertEqual(clock.sleeps, [30, 30])
+
+    def test_a_draft_whose_review_has_started_is_waited_for(self):
+        draft = pr_object(draft=True)
+        self.put(
+            [ev_started("2026-11-01T10:00:30Z")], pr=draft, run=copilot_run_fixture()
+        )
+        clock = Clock([])
+        code, out = self.wait(clock, timeout=100, interval=30)
+        self.assertEqual(code, 12)
+        self.assertIn("Gave up after", out)
+        self.assertNotIn("Not waiting", out)
+
+    def test_a_draft_with_an_ignored_failed_round_gets_the_grace_period(self):
+        draft = pr_object(draft=True)
+        self.put(
+            [ev_started("2026-11-01T10:00:30Z")],
+            pr=draft,
+            run=copilot_run_fixture("completed", "failure"),
+        )
+        clock = Clock([])
+        code, out = self.wait(clock, grace=90)
+        self.assertEqual(code, 12)
+        self.assertIn("No sign that Copilot was asked", out)
+        self.assertNotIn("Not waiting", out)
+        self.assertEqual(clock.sleeps, [30, 30, 30])
+
+    def test_a_draft_with_an_ignored_failed_round_waits_for_a_new_one(self):
+        draft = pr_object(draft=True)
+        events = [ev_started("2026-11-01T10:00:30Z")]
+        self.put(events, pr=draft, run=copilot_run_fixture("completed", "failure"))
+        new = events + [
+            ev_requested("2026-11-01T11:00:00Z"),
+            ev_started("2026-11-01T11:00:30Z"),
+        ]
+        clock = Clock(
+            [
+                lambda: self.put(
+                    new,
+                    pr=draft,
+                    reviews=[review(1, BOT, HEAD, submitted="2026-11-01T11:09:00Z")],
+                    run=copilot_run_fixture(
+                        "completed", "success", created="2026-11-01T11:00:10Z"
+                    ),
+                )
+            ]
+        )
+        code, out = self.wait(clock)
+        self.assertEqual(code, 0)
+        self.assertNotIn("Not waiting", out)
 
     def test_no_request_starts_after_the_time_limit_and_none_can_outlast_it(self):
         gh = cr.Gh(dict(os.environ))
