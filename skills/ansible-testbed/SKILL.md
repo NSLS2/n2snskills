@@ -109,8 +109,12 @@ chmod +x tb
 ./tb podman-compose --version
 ```
 
-- **Compose:** always `./tb podman-compose ...`. Do not use another copy that
-  happens to be on `PATH`, and do not install one.
+- **Compose with podman:** always `./tb podman-compose ...`. Do not use another
+  copy that happens to be on `PATH`, and do not install one.
+- **Compose with Docker:** `podman-compose` drives podman only, so use
+  Docker's own plugin, `docker compose ...`, and check it first with
+  `docker compose version`. It comes with Docker and is not covered by the
+  lock. Where this skill writes `./tb podman-compose`, read `docker compose`.
 - **Ansible:** use the target repository's own locked environment when it has
   one and `ansible --version` works in it (for example `pixi run` in a
   repository with a `pixi.lock`). Otherwise use `./tb ansible-playbook ...`,
@@ -125,8 +129,9 @@ chmod +x tb
 
 1. If `BWRAP_SANDBOX` is set (for example `bwopencode2`), go straight to the
    hand-off below; do not try podman, docker or ssh.
-2. Otherwise run `podman info` (or `docker info`), `ssh -V` and
-   `uv --version` (see "Prerequisites"). If any fails, show the user the error
+2. Otherwise run `podman info` (or `docker info` and
+   `docker compose version`), `ssh -V` and `uv --version` (see
+   "Prerequisites"). If any fails, show the user the error
    and ask whether to hand off or fix it first; do not switch silently.
 3. If all pass, continue with "Doing it end-to-end for the user".
 
@@ -402,7 +407,7 @@ container its own boot ID. The image already has the unit
 compose mounts a boot ID file, so add per host:
 
 ```bash
-mkdir -p state/db1 && uuidgen > state/db1/boot_id
+mkdir -p state/db1 && touch state/db1/boot_id
 ```
 
 ```yaml
@@ -412,8 +417,8 @@ mkdir -p state/db1 && uuidgen > state/db1/boot_id
     restart: unless-stopped        # brings the container back after the reboot
 ```
 
-The unit writes a new ID into the file at every boot, and the second mount
-shows that file at the path Ansible reads. It needs no extra capability.
+An empty file is enough: the unit writes a new ID into it at every boot, and
+the second mount shows that file at the path Ansible reads. It needs no extra capability.
 Checked with rootless podman; not tried with Docker, which may refuse a mount
 under `/proc`. Roles that do not reboot need none of this.
 
