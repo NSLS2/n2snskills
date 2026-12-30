@@ -4,10 +4,10 @@
 name = "ansible-testbed-tools"
 version = "0"
 description = "Locked tools for the ansible-testbed skill"
-# ansible-core 2.15 runs on Python 3.9 to 3.11 only.
-requires-python = ">=3.9,<3.12"
+# ansible-core 2.16 runs on Python 3.10 to 3.12.
+requires-python = ">=3.10,<3.13"
 dependencies = [
-    "ansible-core==2.15.13",
+    "ansible-core==2.16.20",
     "podman-compose==1.6.0",
 ]
 

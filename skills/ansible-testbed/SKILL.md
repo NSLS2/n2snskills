@@ -118,10 +118,16 @@ chmod +x tb
 - **Ansible:** use the target repository's own locked environment when it has
   one and `ansible --version` works in it (for example `pixi run` in a
   repository with a `pixi.lock`). Otherwise use `./tb ansible-playbook ...`,
-  which is ansible-core 2.15 on a Python it supports (3.9 to 3.11).
+  which is ansible-core 2.16 on a Python it supports (3.10 to 3.12). It can
+  differ from the version the repository pins; say so in the report.
 - The first run downloads the locked packages once; later runs use uv's cache
-  (`UV_OFFLINE=1` makes that certain). If the download fails, show the error
-  and ask; do not fall back to `pip install` or `uvx`.
+  (`UV_OFFLINE=1` makes that certain). Where the host has no Python 3.10 to
+  3.12 (RHEL 9 ships 3.9), uv also downloads one of its own Python builds.
+  If the download fails, show the error and ask; do not fall back to
+  `pip install` or `uvx`.
+- The lock has prebuilt packages for Linux (x86_64, aarch64) and
+  Apple-silicon Macs. On an Intel Mac `cryptography` has no prebuilt package
+  and is built from source, which needs a Rust toolchain.
 
 ## Running inside the bwopencode sandbox
 

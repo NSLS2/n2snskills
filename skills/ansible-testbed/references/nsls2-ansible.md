@@ -56,7 +56,8 @@ export DOCKER_HOST="unix:///.../podman-machine-default-api.sock"
 ./tb podman-compose -f compose.podman.yml up -d
 
 # 2. Run the real roles from your clone of the ansible repo, in an environment
-#    with ansible-core 2.15 on Python 3.11 or older (or with ./tb, see SKILL.md)
+#    where `ansible --version` works. Without one, put the testbed's wrapper,
+#    by its full path (<testbed dir>/tb, see SKILL.md), in front of each command.
 cd <path to your ansible clone>
 ansible-playbook -i inventory/tiled_podman.yml tiled_podman.yml --syntax-check
 ansible-playbook -i inventory/tiled_podman.yml tiled_podman.yml
