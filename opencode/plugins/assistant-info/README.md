@@ -66,8 +66,8 @@ Assistant mode (see above).
   line under the row shows the cache reads and writes from the answer's
   `tokens` ("Cache 125.7M read, 9.5M write"); a gateway that sends no `tokens`
   but a `used` more than twice `quota_used` gets "processed incl. cache"
-  instead. A **Cost** row shows the gateway's `cost` in USD, today and this
-  month; the note under the panel says costs are approximate (list prices, and
+  instead. Two rows, **Cost today** and **Cost month**, show the gateway's `cost`
+  in USD; the note under the panel says costs are approximate (list prices, and
   models with no price are left out). There is no row without a USD `cost`. It
   keeps those three answers for 60 s; the token files are read on every call.
 - **GUI part** (`gui/`): a **Session info** panel and the `/sessioninfo` command

@@ -16,6 +16,8 @@ const REFRESH_MS = 60_000
 const TIMEOUT_MS = 4_000
 // Characters of the note on one line: the inside of the border and padding of a default-width sidebar.
 const NOTE_CHARS = 30
+// Width of the label column, so the values line up and a label is never squeezed ("This month" is the longest).
+const LABEL_WIDTH = 11
 
 type Color = RGBA | string
 
@@ -131,11 +133,13 @@ export default Plugin.define({
       const l = () => level(props.percent)
       return (
         <box flexDirection="column">
-          <box flexDirection="row" gap={1}>
-            <text fg={color.muted}>{props.label}</text>
+          <box flexDirection="row">
+            <box width={LABEL_WIDTH} flexShrink={0}>
+              <text fg={color.muted}>{props.label}</text>
+            </box>
             <text fg={color.base}>{props.value}</text>
             <Show when={l()}>
-              <text fg={color[l()!]}>{`(${props.percent}%)`}</text>
+              <text fg={color[l()!]}>{` (${props.percent}%)`}</text>
             </Show>
           </box>
           <Show when={props.cache}>
@@ -168,10 +172,10 @@ export default Plugin.define({
             <Field label="This month" value={u().month} percent={u().monthPercent} cache={u().monthCache} />
             <Show when={u().cost}>
               {(c) => (
-                <box flexDirection="row" gap={1}>
-                  <text fg={color.muted}>Cost</text>
-                  <text fg={color.base}>{`${c().day} today, ${c().month} this month`}</text>
-                </box>
+                <>
+                  <Field label="Cost today" value={c().day} />
+                  <Field label="Cost month" value={c().month} />
+                </>
               )}
             </Show>
           </Show>
