@@ -60,3 +60,29 @@ the change advisory board.
   client and the gateway API's scope. The gateway hosts the token may go to come
   from the site file (`AIFAPIM_GATEWAY_HOSTS`), which no user setting can
   change. Nothing is overridable from the environment. No secret is built in.
+- **`assistant-info`, rule 4 (no connections).** To show the versions of the
+  NSLS-II Assistant router and JupyterHub, its server part asks
+  `{routerUrl}/_assistant/health` and `{hubUrl}/hub/api`, at the addresses in
+  its options. To show the user's own token quota and use, it asks
+  `https://$AIFAPIM_HOST/usage/me` (the tokens that count against its quota)
+  with the session's own gateway token, the
+  gateway and token its model requests already use, and only when that token
+  file can be read; its terminal UI part makes the same usage request once a
+  minute from the terminal UI process. Nothing else. The version requests
+  are made only with the `routerUrl` / `hubUrl` options, which only the
+  Assistant's configuration sets.
+- **`assistant-info`, rule 1 (inert by default).** It is loaded on every host
+  and shows what the session has: gateway use when a gateway token is
+  readable, token rows when the creds directory holds token files, and the
+  Assistant's buttons only with `routerUrl`. Its server part registers an RPC
+  everywhere but reads files and calls the network only when the panel asks.
+  Its terminal UI part reads the token files and asks the gateway once a
+  minute, and shows no panel when the session has no gateway token and no
+  token files; the GUI panel in such a session shows only the OpenCode
+  version.
+- **`assistant-info`, rule 3 (no dependencies).** It imports
+  `@opencode/plugin`, `@opencode/plugin/rpc`, `@opencode/plugin/tui`,
+  `@opencode/ui`, `@opentui/core` and `solid-js`, which OpenCode provides to
+  plugins (the GUI and terminal UI plugin APIs need them); nothing is
+  installed. Its `package.json` holds `exports` for the server, RPC, terminal
+  UI and GUI parts.

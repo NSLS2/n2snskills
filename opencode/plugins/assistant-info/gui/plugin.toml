@@ -1,0 +1,10 @@
+id = "assistant-info"
+name = "NSLS-II OpenCode Plugin"
+version = "0.0.15"
+contract = "1.22"
+entry = "init.ts"
+description = "Plugin for NSLS-II specific information."
+authors = ["NSLS-II DSSI"]
+homepage = "https://github.com/NSLS2/n2snskills/tree/main/opencode/plugins/assistant-info"
+license = "BSD-3-Clause"
+capabilities = ["server-rpc"]
