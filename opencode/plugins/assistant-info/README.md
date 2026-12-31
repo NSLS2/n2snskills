@@ -46,9 +46,10 @@ version (see the exception in [`../README.md`](../README.md)).
 Both options are optional and no address is built in. The router address
 also comes from `N2SN_ROUTER_URL`, an http or https address of which only the
 origin is used, when the option is not set; the Assistant sets it, so no
-configuration is needed there. The title-bar buttons are added when the server
-part has answered `assistant-info.address`, a call that reads no file and makes
-no request. Without `hubUrl` the
+configuration is needed there. The window asks `assistant-info.address`
+(no file is read and no request made) at start, when the server changes and on
+Refresh, so its links and the health check use the same origin. The title-bar
+buttons are added when it first answers with one. Without `hubUrl` the
 JupyterHub version is not shown; without `routerUrl` the plugin is not in
 Assistant mode (see above).
 
@@ -116,7 +117,9 @@ the user enabled it. A later release could change that.
 ## Exceptions to the plugin rules
 
 - **Rule 4 (no connections):** the server part makes the two version requests
-  above, to the addresses in its options, and the usage request to the
+  above, to the addresses in its options (the router's also from
+  `N2SN_ROUTER_URL`, which the Assistant sets) and only when the panel asks, and
+  the usage request to the
   session's own AI gateway, and nothing else.
 - **Rule 3 (no dependencies):** it imports `@opencode/plugin`,
   `@opencode/plugin/rpc` and `@opencode/ui`, which OpenCode itself provides to

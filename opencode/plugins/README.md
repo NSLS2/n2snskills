@@ -63,14 +63,16 @@ the change advisory board.
 - **`assistant-info`, rule 4 (no connections).** To show the versions of the
   NSLS-II Assistant router and JupyterHub, its server part asks
   `{routerUrl}/_assistant/health` and `{hubUrl}/hub/api`, at the addresses in
-  its options. To show the user's own token quota and use, it asks
+  its options, or the router's from `N2SN_ROUTER_URL`, which the Assistant
+  sets. To show the user's own token quota and use, it asks
   `https://$AIFAPIM_HOST/usage/me` (the tokens that count against its quota)
   with the session's own gateway token, the
   gateway and token its model requests already use, and only when that token
   file can be read; its terminal UI part makes the same usage request once a
   minute from the terminal UI process. Nothing else. The version requests
-  are made only with the `routerUrl` / `hubUrl` options, which only the
-  Assistant's configuration sets.
+  are made only for those addresses (the `routerUrl` / `hubUrl` options or
+  `N2SN_ROUTER_URL`), which only the Assistant sets, and only when the panel
+  asks.
 - **`assistant-info`, rule 1 (inert by default).** It is loaded on every host
   and shows what the session has: gateway use when a gateway token is
   readable, token rows when the creds directory holds token files, and the

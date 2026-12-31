@@ -1,6 +1,6 @@
 id = "assistant-info"
 name = "NSLS-II OpenCode Plugin"
-version = "0.0.16"
+version = "0.0.17"
 contract = "1.22"
 entry = "init.ts"
 description = "Plugin for NSLS-II specific information."

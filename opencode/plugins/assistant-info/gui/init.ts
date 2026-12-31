@@ -62,8 +62,9 @@ export default plugin.defineWindow((ctx) => {
   const App = ctx.GetService("App")
   const Theme = ctx.GetService("Theme")
   const changed = ctx.CreateSignal()
-  // The option, else the address the server part found ($N2SN_ROUTER_URL, set for the Assistant's sessions).
-  let routerUrl = typeof ctx.options.routerUrl === "string" ? ctx.options.routerUrl.replace(/\/+$/, "") : ""
+  // The router's origin, asked of the active server (its option or $N2SN_ROUTER_URL, checked there), so the
+  // links and the health check use the same address. Empty until found.
+  let routerUrl = ""
   let titlebar = false
   let status: Status | undefined
   let error = ""
@@ -85,6 +86,8 @@ export default plugin.defineWindow((ctx) => {
     status = undefined
     error = ""
     loadedAt = 0
+    routerUrl = ""
+    findRouter()
     changed.Fire()
   })
   App.VisibilityChanged.Connect((shown: boolean) => {
@@ -99,7 +102,25 @@ export default plugin.defineWindow((ctx) => {
     return routerUrl + path + (["light", "dark", "system"].includes(scheme) ? `?scheme=${scheme}` : "")
   }
 
+  // Asked at start, when the server changes and on Refresh, so a failed or old answer is not kept. An
+  // answer for another server, or an older question, is dropped.
+  let asked = 0
+  const findRouter = () => {
+    const key = server
+    const mine = ++asked
+    task.spawn(async () => {
+      const res = await Server.RpcAsync("assistant-info", "address", {}, key ? { server: key } : undefined)
+      if (mine !== asked) return
+      const found = res.ok ? (res.json as { output?: { routerUrl?: string } }).output?.routerUrl : undefined
+      if ((found ?? "") === routerUrl) return
+      routerUrl = found ?? ""
+      if (routerUrl) addTitlebar()
+      changed.Fire()
+    })
+  }
+
   const load = () => {
+    findRouter()
     const key = server
     const mine = ++generation
     loading = true
@@ -192,29 +213,24 @@ export default plugin.defineWindow((ctx) => {
   })
 
   const addTitlebar = () => {
-    if (titlebar || !routerUrl) return
+    if (titlebar) return
     titlebar = true
     ctx.AddTitlebarItem({
       id: "home-btn",
       show: () => ({ label: "Assistant", title: "Open the assistant page", icon: "home" }),
-      run: () => System.OpenExternal(page("/")),
+      run: () => {
+        if (routerUrl) System.OpenExternal(page("/"))
+      },
     })
 
     ctx.AddTitlebarItem({
       id: "connections-btn",
       show: () => ({ label: "Connections", title: "Open the connections page", icon: "connections" }),
-      run: () => System.OpenExternal(page("/_assistant/connections")),
+      run: () => {
+        if (routerUrl) System.OpenExternal(page("/_assistant/connections"))
+      },
     })
   }
 
-  addTitlebar()
-  if (!routerUrl)
-    task.spawn(async () => {
-      const res = await Server.RpcAsync("assistant-info", "address", {})
-      const found = res.ok ? (res.json as { output?: { routerUrl?: string } }).output?.routerUrl : undefined
-      if (!found || routerUrl) return
-      routerUrl = found
-      addTitlebar()
-      changed.Fire()
-    })
+  findRouter()
 })
