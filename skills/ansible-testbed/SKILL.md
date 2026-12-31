@@ -80,16 +80,66 @@ Then bring it up, run the play, and verify — the exact sequence is in
 "Full run, from zero". Below are the decisions that matter and the gotchas that
 cost the most time.
 
+## Prerequisites
+
+Three things must be on the host, and nothing else is installed by hand:
+
+- a container engine: `podman` (preferred) or `docker`;
+- `ssh` and `ssh-keygen`;
+- [`uv`](https://docs.astral.sh/uv/).
+
+`podman-compose` and a fallback `ansible-core` are not installed from whatever
+is newest on the internet. This skill pins them in `pyproject.toml` and
+`uv.lock`, and `uv run --locked` installs exactly those versions and checks the
+hash of every package, so a new or replaced release is never picked up. The
+versions change only by a reviewed change to `uv.lock` in this repository
+(`uv lock`, with the `exclude-newer` date in `pyproject.toml` moved forward).
+
+Write a small wrapper named `tb` in the testbed directory and run the tools
+through it. `<skill dir>` is this skill's base directory; the installed copy is
+read-only, so the environment goes to a cache directory:
+
+```bash
+cat > tb <<'EOF'
+#!/bin/bash
+export UV_PROJECT_ENVIRONMENT="${XDG_CACHE_HOME:-$HOME/.cache}/nsls2/ansible-testbed-venv"
+exec uv run --locked --project "<skill dir>" "$@"
+EOF
+chmod +x tb
+./tb podman-compose --version
+```
+
+- **Compose with podman:** always `./tb podman-compose ...`. Do not use another
+  copy that happens to be on `PATH`, and do not install one.
+- **Compose with Docker:** `podman-compose` drives podman only, so use
+  Docker's own plugin, `docker compose ...`, and check it first with
+  `docker compose version`. It comes with Docker and is not covered by the
+  lock. Where this skill writes `./tb podman-compose`, read `docker compose`.
+- **Ansible:** use the target repository's own locked environment when it has
+  one and `ansible --version` works in it (for example `pixi run` in a
+  repository with a `pixi.lock`). Otherwise use `./tb ansible-playbook ...`,
+  which is ansible-core 2.16 on a Python it supports (3.10 to 3.12). It can
+  differ from the version the repository pins; say so in the report.
+- The first run downloads the locked packages once; later runs use uv's cache
+  (`UV_OFFLINE=1` makes that certain). Where the host has no Python 3.10 to
+  3.12 (RHEL 9 ships 3.9), uv also downloads one of its own Python builds.
+  If the download fails, show the error and ask; do not fall back to
+  `pip install` or `uvx`.
+- The lock has prebuilt packages for Linux (x86_64, aarch64) and
+  Apple-silicon Macs. On an Intel Mac `cryptography` has no prebuilt package
+  and is built from source, which needs a Rust toolchain.
+
 ## Running inside the bwopencode sandbox
 
 **Check first**, before bringing anything up:
 
 1. If `BWRAP_SANDBOX` is set (for example `bwopencode2`), go straight to the
    hand-off below; do not try podman, docker or ssh.
-2. Otherwise run `podman info` (or `docker info`) and `ssh -V`. If either
-   fails, show the user the error and ask whether to hand off or fix the
-   engine first; do not switch silently.
-3. If both pass, continue with "Doing it end-to-end for the user".
+2. Otherwise run `podman info` (or `docker info` and
+   `docker compose version`), `ssh -V` and `uv --version` (see
+   "Prerequisites"). If any fails, show the user the error
+   and ask whether to hand off or fix it first; do not switch silently.
+3. If all pass, continue with "Doing it end-to-end for the user".
 
 Inside the sandbox the agent cannot bring up or reach the testbed:
 
@@ -113,7 +163,9 @@ This is deliberate isolation, not something to work around. The file named by
    `cd "$(dirname "${BASH_SOURCE[0]}")"`, so the relative paths in "Full run,
    from zero" (`ssh/`, `.gitignore`, `compose.yml`, `inventory.yml`) resolve in
    the testbed directory wherever the user runs it from. It performs steps
-   1-5, with a `play` argument that runs only `ansible-playbook`. Hand the
+   1-5 (step 2c writes `./tb` with this skill's directory **as the host sees
+   it**, which can differ from its path in the sandbox), with a `play`
+   argument that runs only `ansible-playbook`. Hand the
    user one line to run on the host, with a log name that no earlier run
    used (`testbed-run-1.log`, then `testbed-run-2.log`, and so on):
    `bash <dir>/testbed-run.sh 2>&1 | tee <dir>/testbed-run-1.log`.
@@ -156,7 +208,7 @@ files for the user to run. Concretely:
    reach the service (host port), and the one-line teardown command. Surface
    failures with the actual error, not just "it failed."
 7. **Leave it running** so the user can poke at it, unless they asked for
-   teardown. Mention `podman-compose down -v` for a clean slate.
+   teardown. Mention `./tb podman-compose down -v` for a clean slate.
 
 Practical execution notes:
 
@@ -178,8 +230,10 @@ the bootstrap tools a real VM already has: `openssh-server`, `python3`, `sudo`.
 
 Key points (see `assets/Containerfile`):
 
-- `FROM almalinux/9-init` (or `rockylinux/rockylinux:9-init`), `CMD ["/sbin/init"]`.
-  `9-init` is a rolling tag; pin it to a digest for a reproducible testbed.
+- `FROM docker.io/almalinux/9-init` (or `docker.io/rockylinux/rockylinux:9-init`),
+  `CMD ["/sbin/init"]`. Write the registry in the name: a short name fails
+  where podman has no search registries configured. `9-init` is a rolling
+  tag; pin it to a digest for a reproducible testbed.
 - `ssh-keygen -A` + `systemctl enable sshd` at build time.
 - **Bind-mount `authorized_keys` at runtime**, don't bake it in. You can add keys
   from other machines without rebuilding. Set `StrictModes no` in `sshd_config`
@@ -193,7 +247,9 @@ Key points (see `assets/Containerfile`):
 One service per target host. What each service needs (see `assets/compose.yml`):
 
 - `build: ./<image-dir>` — all targets share the one image.
-- `privileged: true` — systemd needs it in a container.
+- No `privileged: true` with podman (Docker needs it, see below). If a task
+  fails for lack of a privilege (a sysctl, a mount, the firewall), add the one
+  capability it names with `cap_add:` instead.
 - **`hostname:` distinct from the service/DNS name.** Give the container a
   VM-like hostname (`db-target-1`) while the compose service name (`db1`) is the
   name other containers resolve over the shared network. Keeping them separate
@@ -219,10 +275,12 @@ This is the single biggest footgun. systemd-in-a-container needs cgroup access,
 and the two engines want it configured differently:
 
 - **Podman**: auto-configures everything when the command is `/sbin/init`. Use a
-  clean compose file with just `privileged: true`. Nothing else needed.
-- **Docker**: add `cgroup: host`, mount `/sys/fs/cgroup:/sys/fs/cgroup:rw`, and
-  add `tmpfs: [/run, /run/lock]`. Without these, units fail to start with cgroup
-  errors.
+  clean compose file with no `privileged: true`: systemd, `dnf` and the
+  `systemd` module work without it, and under rootless podman it can fail on
+  host devices the user cannot read (for example `/dev/vboxusb`).
+- **Docker**: add `privileged: true`, `cgroup: host`, mount
+  `/sys/fs/cgroup:/sys/fs/cgroup:rw`, and add `tmpfs: [/run, /run/lock]`.
+  Without these, units fail to start with cgroup errors.
 
 Keep a podman variant and a docker variant rather than one file with both — the
 docker-only lines actively confuse podman. `assets/compose.yml` is the podman
@@ -315,8 +373,10 @@ mkdir -p ssh && cp ~/.ssh/testbed_key.pub ssh/authorized_keys
 # 2b. Never let key material or testbed files reach git (if this dir is in a repo)
 printf 'ssh/\n*_key\n*_key.pub\n' > .gitignore
 
+# 2c. The wrapper for the locked tools: write ./tb as in "Prerequisites"
+
 # 3. Start the containers (they come up unhealthy until the playbook runs)
-podman-compose -f compose.yml up -d      # docker: docker compose -f compose.yml up -d
+./tb podman-compose -f compose.yml up -d    # docker: docker compose -f compose.yml up -d
 
 # 4. Confirm Ansible can actually reach every target BEFORE running the play.
 #    This is the fast way to catch the MaxAuthTries/SSH issues below.
@@ -328,6 +388,10 @@ ansible-playbook -i inventory.yml site.yml --syntax-check
 ansible-playbook -i inventory.yml site.yml
 ```
 
+Steps 4 and 5 are written for the target repository's own Ansible environment.
+Where it has none, or its `ansible --version` fails, put `./tb` in front of
+`ansible` and `ansible-playbook` (see "Prerequisites").
+
 If step 4 fails with `UNREACHABLE` / "Connection closed", it's almost always the
 SSH-agent/`MaxAuthTries` issue — see "The inventory" and "Gotchas". Fix the
 inventory's `ansible_ssh_common_args` before touching anything else.
@@ -336,7 +400,33 @@ To target a subset while iterating, add `--limit <host_or_group>`, `--tags`, or
 `--check --diff` to the `ansible-playbook` calls (see "Verifying results").
 Re-running the play against the *same* containers is safe; you don't need to
 recreate containers between runs. When you *do* want a clean slate,
-`podman-compose down -v` then start again from step 3.
+`./tb podman-compose down -v` then start again from step 3.
+
+### Roles that reboot the host
+
+`ansible.builtin.reboot` waits for the boot ID
+(`/proc/sys/kernel/random/boot_id`) to change. A container shares the host's
+boot ID, so the task times out ("Timed out waiting for last boot time check")
+even though the container did restart. For a role that reboots, give each
+container its own boot ID. The image already has the unit
+(`container-boot-id.service` in `assets/Containerfile`); it only acts when
+compose mounts a boot ID file, so add per host:
+
+```bash
+mkdir -p state/db1 && touch state/db1/boot_id
+```
+
+```yaml
+    volumes:
+      - ./state/db1:/var/lib/testbed-boot:z
+      - ./state/db1/boot_id:/proc/sys/kernel/random/boot_id:z
+    restart: unless-stopped        # brings the container back after the reboot
+```
+
+An empty file is enough: the unit writes a new ID into it at every boot, and
+the second mount shows that file at the path Ansible reads. It needs no extra capability.
+Checked with rootless podman; not tried with Docker, which may refuse a mount
+under `/proc`. Roles that do not reboot need none of this.
 
 ## Verifying results
 
@@ -368,6 +458,20 @@ podman exec <container> redis-cli -p 26379 SENTINEL master <name>
   the error and ask whether to hand off or repair the engine. In both cases
   check that the engine and `ssh` work before running the testbed, so it does
   not fail halfway through `up -d`.
+- **`short-name "almalinux/9-init" did not resolve to an alias and no
+  unqualified-search registries are defined`** → write the registry in the
+  image name: `docker.io/almalinux/9-init`.
+- **`podman-compose: command not found`** → run it through the locked wrapper,
+  `./tb podman-compose` (see "Prerequisites"); do not install one.
+- **Container fails to start with `privileged: true`** on a device such as
+  `/dev/vboxusb` → rootless podman cannot pass through devices the user cannot
+  read. Remove `privileged: true`; podman does not need it.
+- **`'ast' has no attribute 'Str'`** on every `when:` → the ansible-core in
+  use is too old for the Python running it (2.15 stops at Python 3.11). Fix
+  the Python pin in that repository's environment; until then use
+  `./tb ansible-playbook`.
+- **`reboot` task hangs, then "Timed out waiting for last boot time check"** →
+  see "Roles that reboot the host".
 - **`MaxAuthTries` / UNREACHABLE** despite a valid key → missing
   `IdentitiesOnly=yes -o IdentityAgent=none` (see inventory section).
 - **Service DNS name ≠ `ansible_host`.** Peers reach each other by the compose
@@ -393,8 +497,8 @@ podman exec <container> redis-cli -p 26379 SENTINEL master <name>
 ## Teardown
 
 ```bash
-podman-compose down          # keep named volumes
-podman-compose down -v       # also wipe data volumes for a clean slate
+./tb podman-compose down          # keep named volumes
+./tb podman-compose down -v       # also wipe data volumes for a clean slate
 ```
 
 ## Worked example: NSLS2/ansible

@@ -53,11 +53,12 @@ plays but scaled to one 8 GiB podman VM. It reuses `roles: [postgres]` and
 ```bash
 # 1. Bring up the testbed (in the lab repo; macOS needs DOCKER_HOST set)
 export DOCKER_HOST="unix:///.../podman-machine-default-api.sock"
-podman-compose -f compose.podman.yml up -d
+./tb podman-compose -f compose.podman.yml up -d
 
-# 2. Run the real roles from the ansible repo (dedicated ansible-core env)
-conda activate garrett       # ansible-core installed here
-cd ~/code/ansible
+# 2. Run the real roles from your clone of the ansible repo, in an environment
+#    where `ansible --version` works. Without one, put the testbed's wrapper,
+#    by its full path (<testbed dir>/tb, see SKILL.md), in front of each command.
+cd <path to your ansible clone>
 ansible-playbook -i inventory/tiled_podman.yml tiled_podman.yml --syntax-check
 ansible-playbook -i inventory/tiled_podman.yml tiled_podman.yml
 ```
