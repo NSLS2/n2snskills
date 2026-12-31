@@ -62,8 +62,9 @@ export default plugin.defineWindow((ctx) => {
   const App = ctx.GetService("App")
   const Theme = ctx.GetService("Theme")
   const changed = ctx.CreateSignal()
-  const routerUrl = typeof ctx.options.routerUrl === "string" ? ctx.options.routerUrl.replace(/\/+$/, "") : ""
-  const assistant = routerUrl !== ""
+  // The option, else the address the server part found ($N2SN_ROUTER_URL, set for the Assistant's sessions).
+  let routerUrl = typeof ctx.options.routerUrl === "string" ? ctx.options.routerUrl.replace(/\/+$/, "") : ""
+  let titlebar = false
   let status: Status | undefined
   let error = ""
   let loading = false
@@ -135,7 +136,7 @@ export default plugin.defineWindow((ctx) => {
       return view.Memo("panel", `${changed.Version()}:${server}:${Server.Version()}`, () =>
         ui.col({ w: "full", h: "full", scrollY: true, pad: 16, gap: 12, fill: "bg-base" }, [
           ui.row({ gap: 8 }, [
-            ...(assistant
+            ...(routerUrl
               ? [
                   ui.button({ text: "Server", onPress: open("/_assistant/server") }),
                   ui.button({ text: "Connections", onPress: open("/_assistant/connections") }),
@@ -147,7 +148,7 @@ export default plugin.defineWindow((ctx) => {
           ui.divider(),
           ui.text("Versions", { weight: "semibold" }),
           field("OpenCode", Server.Version() ?? "unknown"),
-          ...(assistant ? [field("Router", status?.router ?? "…")] : []),
+          ...(routerUrl ? [field("Router", status?.router ?? "…")] : []),
           ...(status?.hub ? [field("JupyterHub", status.hub)] : []),
           ...(status?.gateway
             ? [
@@ -164,11 +165,11 @@ export default plugin.defineWindow((ctx) => {
                 ui.text(status.gateway.tier ? USAGE_NOTE : status.gateway.note, { w: "full", wrap: true, size: 12, color: "text-weak" }),
               ]
             : []),
-          ...(assistant || error || rows(status, assistant).length
+          ...(routerUrl || error || rows(status, !!routerUrl).length
             ? [ui.divider(), ui.text("Tokens", { weight: "semibold" })]
             : []),
           ...(error ? [ui.text(error, { color: "status-danger" })] : []),
-          ...rows(status, assistant).map((t) =>
+          ...rows(status, !!routerUrl).map((t) =>
             ui.col({ w: "full", gap: 2 }, [
               ui.row({ gap: 8, align: "center" }, [
                 ui.text(t.name, { weight: "semibold" }),
@@ -177,7 +178,7 @@ export default plugin.defineWindow((ctx) => {
               ...(t.access ? [ui.text(t.access, { w: "full", wrap: true, size: 12, color: "text-weak" })] : []),
             ]),
           ),
-          ...(status && assistant && !rows(status, assistant).length ? [ui.text("No tokens found", { color: "text-weak" })] : []),
+          ...(status && routerUrl && !rows(status, true).length ? [ui.text("No tokens found", { color: "text-weak" })] : []),
         ]),
       )
     },
@@ -190,17 +191,30 @@ export default plugin.defineWindow((ctx) => {
     run: () => Layout.OpenPanel("main"),
   })
 
-  if (!assistant) return
+  const addTitlebar = () => {
+    if (titlebar || !routerUrl) return
+    titlebar = true
+    ctx.AddTitlebarItem({
+      id: "home-btn",
+      show: () => ({ label: "Assistant", title: "Open the assistant page", icon: "home" }),
+      run: () => System.OpenExternal(page("/")),
+    })
 
-  ctx.AddTitlebarItem({
-    id: "home-btn",
-    show: () => ({ label: "Assistant", title: "Open the assistant page", icon: "home" }),
-    run: () => System.OpenExternal(page("/")),
-  })
+    ctx.AddTitlebarItem({
+      id: "connections-btn",
+      show: () => ({ label: "Connections", title: "Open the connections page", icon: "connections" }),
+      run: () => System.OpenExternal(page("/_assistant/connections")),
+    })
+  }
 
-  ctx.AddTitlebarItem({
-    id: "connections-btn",
-    show: () => ({ label: "Connections", title: "Open the connections page", icon: "connections" }),
-    run: () => System.OpenExternal(page("/_assistant/connections")),
-  })
+  addTitlebar()
+  if (!routerUrl)
+    task.spawn(async () => {
+      const res = await Server.RpcAsync("assistant-info", "address", {})
+      const found = res.ok ? (res.json as { output?: { routerUrl?: string } }).output?.routerUrl : undefined
+      if (!found || routerUrl) return
+      routerUrl = found
+      addTitlebar()
+      changed.Fire()
+    })
 })

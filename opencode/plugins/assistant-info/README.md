@@ -15,12 +15,14 @@ where it runs. It shows only what the session has:
 | AI gateway use | a gateway token is readable (`$AIFAPIM_TOKEN_FILE`) | yes | yes | if signed in by token file |
 | OpenCode version, **Refresh** | always | yes | yes | yes |
 | Token rows | the creds directory holds token files | yes | those mounted | if present |
-| Router and JupyterHub versions | `routerUrl` / `hubUrl` option | yes | no | no |
-| **Server**, **Connections**, **Home**, title-bar buttons, rows for tokens not connected | `routerUrl` option | yes | no | no |
+| Router and JupyterHub versions | `routerUrl` option or `$N2SN_ROUTER_URL` / `hubUrl` option | yes | no | no |
+| **Server**, **Connections**, **Home**, title-bar buttons, rows for tokens not connected | `routerUrl` option or `$N2SN_ROUTER_URL` | yes | no | no |
 
-Only the Assistant's OpenCode configuration sets `routerUrl`, so the buttons
-and links never appear elsewhere. The panel is called **Session info** and
-the command is `/sessioninfo` everywhere. The server part registers its RPC
+Only the Assistant sets the router address (the `routerUrl` option, or the
+`N2SN_ROUTER_URL` environment variable its server extension passes into the
+sandbox; the option wins), so the buttons and links never appear
+elsewhere. The panel is called **Session info** and the command is
+`/sessioninfo` everywhere. The server part registers its RPC
 everywhere but reads nothing and makes no request until the panel asks, and
 with no gateway token and no token files the panel shows only the OpenCode
 version (see the exception in [`../README.md`](../README.md)).
@@ -41,7 +43,12 @@ version (see the exception in [`../README.md`](../README.md)).
 }
 ```
 
-Both options are optional and no address is built in. Without `hubUrl` the
+Both options are optional and no address is built in. The router address
+also comes from `N2SN_ROUTER_URL`, an http or https address of which only the
+origin is used, when the option is not set; the Assistant sets it, so no
+configuration is needed there. The title-bar buttons are added when the server
+part has answered `assistant-info.address`, a call that reads no file and makes
+no request. Without `hubUrl` the
 JupyterHub version is not shown; without `routerUrl` the plugin is not in
 Assistant mode (see above).
 

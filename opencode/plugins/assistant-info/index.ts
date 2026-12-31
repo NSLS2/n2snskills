@@ -1,6 +1,7 @@
 import { Plugin } from "@opencode/plugin"
 import { AssistantInfo } from "./rpc.ts"
 import { accessItems, clean, credsRoot, leftLabel, readTokens, summary } from "./tokens.ts"
+import { routerOrigin } from "./router.ts"
 import { gatewayUsage, type Usage } from "./usage.ts"
 
 const CACHE_MS = 60_000
@@ -25,6 +26,7 @@ export default Plugin.define({
     // minute). The pending requests are kept too, so calls that arrive together share one set. The token
     // files are local and read every time, so a file caught while its helper rewrites it is read again on
     // the next refresh.
+    const routerUrl = routerOrigin(ctx.options.routerUrl, process.env)
     let remote: { at: number; answer: Promise<{ hub?: string; router?: string; gateway?: Usage }> } | undefined
     const status = async () => {
       if (!remote || Date.now() - remote.at >= CACHE_MS)
@@ -32,7 +34,7 @@ export default Plugin.define({
           at: Date.now(),
           answer: Promise.all([
             version(ctx.options.hubUrl, "/hub/api"),
-            version(ctx.options.routerUrl, "/_assistant/health"),
+            version(routerUrl, "/_assistant/health"),
             gatewayUsage(process.env, TIMEOUT_MS),
           ]).then(([hub, router, gateway]) => ({ hub, router, gateway })),
         }
@@ -44,7 +46,7 @@ export default Plugin.define({
         ...(fresh.gateway && { gateway: fresh.gateway }),
       }
     }
-    const registration = await ctx.rpc.register(AssistantInfo, { status: status as never })
+    const registration = await ctx.rpc.register(AssistantInfo, { status: status as never, address: (async () => (routerUrl ? { routerUrl } : {})) as never })
     return () => registration.dispose()
   },
 })
