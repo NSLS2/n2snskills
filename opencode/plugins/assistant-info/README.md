@@ -15,12 +15,14 @@ where it runs. It shows only what the session has:
 | AI gateway use | a gateway token is readable (`$AIFAPIM_TOKEN_FILE`) | yes | yes | if signed in by token file |
 | OpenCode version, **Refresh** | always | yes | yes | yes |
 | Token rows | the creds directory holds token files | yes | those mounted | if present |
-| Router and JupyterHub versions | `routerUrl` / `hubUrl` option | yes | no | no |
-| **Server**, **Connections**, **Home**, title-bar buttons, rows for tokens not connected | `routerUrl` option | yes | no | no |
+| Router and JupyterHub versions | `routerUrl` option or `$N2SN_ROUTER_URL` / `hubUrl` option | yes | no | no |
+| **Server**, **Connections**, **Home**, title-bar buttons, rows for tokens not connected | `routerUrl` option or `$N2SN_ROUTER_URL` | yes | no | no |
 
-Only the Assistant's OpenCode configuration sets `routerUrl`, so the buttons
-and links never appear elsewhere. The panel is called **Session info** and
-the command is `/sessioninfo` everywhere. The server part registers its RPC
+Only the Assistant sets the router address (the `routerUrl` option, or the
+`N2SN_ROUTER_URL` environment variable its server extension passes into the
+sandbox; the option wins), so the buttons and links never appear
+elsewhere. The panel is called **Session info** and the command is
+`/sessioninfo` everywhere. The server part registers its RPC
 everywhere but reads nothing and makes no request until the panel asks, and
 with no gateway token and no token files the panel shows only the OpenCode
 version (see the exception in [`../README.md`](../README.md)).
@@ -41,7 +43,14 @@ version (see the exception in [`../README.md`](../README.md)).
 }
 ```
 
-Both options are optional and no address is built in. Without `hubUrl` the
+Both options are optional and no address is built in. The router address
+also comes from `N2SN_ROUTER_URL`, an http or https address of which only the
+origin is used, when the option is not set; the Assistant sets it, so no
+configuration is needed there. The window asks `assistant-info.address`
+(no file is read and no request made) at start, when the server changes and on
+Refresh, so its links and the health check use the same origin. A failed call
+keeps the address already known. The title-bar buttons are shown while there is
+one. Without `hubUrl` the
 JupyterHub version is not shown; without `routerUrl` the plugin is not in
 Assistant mode (see above).
 
@@ -109,7 +118,9 @@ the user enabled it. A later release could change that.
 ## Exceptions to the plugin rules
 
 - **Rule 4 (no connections):** the server part makes the two version requests
-  above, to the addresses in its options, and the usage request to the
+  above, to the addresses in its options (the router's also from
+  `N2SN_ROUTER_URL`, which the Assistant sets) and only when the panel asks, and
+  the usage request to the
   session's own AI gateway, and nothing else.
 - **Rule 3 (no dependencies):** it imports `@opencode/plugin`,
   `@opencode/plugin/rpc` and `@opencode/ui`, which OpenCode itself provides to

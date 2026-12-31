@@ -10,6 +10,10 @@ const cacheSchema = {
 export const AssistantInfo = Rpc.define({
   id: "assistant-info",
   methods: {
+    address: {
+      input: { type: "object", additionalProperties: false },
+      output: { type: "object", properties: { routerUrl: strings }, additionalProperties: false },
+    },
     status: {
       input: { type: "object", additionalProperties: false },
       output: {

@@ -62,8 +62,9 @@ export default plugin.defineWindow((ctx) => {
   const App = ctx.GetService("App")
   const Theme = ctx.GetService("Theme")
   const changed = ctx.CreateSignal()
-  const routerUrl = typeof ctx.options.routerUrl === "string" ? ctx.options.routerUrl.replace(/\/+$/, "") : ""
-  const assistant = routerUrl !== ""
+  // The router's origin, asked of the active server (its option or $N2SN_ROUTER_URL, checked there), so the
+  // links and the health check use the same address. Empty until found.
+  let routerUrl = ""
   let status: Status | undefined
   let error = ""
   let loading = false
@@ -84,6 +85,8 @@ export default plugin.defineWindow((ctx) => {
     status = undefined
     error = ""
     loadedAt = 0
+    routerUrl = ""
+    findRouter()
     changed.Fire()
   })
   App.VisibilityChanged.Connect((shown: boolean) => {
@@ -98,7 +101,26 @@ export default plugin.defineWindow((ctx) => {
     return routerUrl + path + (["light", "dark", "system"].includes(scheme) ? `?scheme=${scheme}` : "")
   }
 
+  // Asked at start, when the server changes and on Refresh. An answer to an older question (or for another
+  // server) is dropped.
+  let asked = 0
+  const findRouter = () => {
+    const key = server
+    const mine = ++asked
+    task.spawn(async () => {
+      const res = await Server.RpcAsync("assistant-info", "address", {}, key ? { server: key } : undefined)
+      if (mine !== asked) return
+      // A failed call keeps what was known; only an answer with no address clears it.
+      if (!res.ok) return
+      const found = (res.json as { output?: { routerUrl?: string } }).output?.routerUrl ?? ""
+      if (found === routerUrl) return
+      routerUrl = found
+      changed.Fire()
+    })
+  }
+
   const load = () => {
+    findRouter()
     const key = server
     const mine = ++generation
     loading = true
@@ -135,7 +157,7 @@ export default plugin.defineWindow((ctx) => {
       return view.Memo("panel", `${changed.Version()}:${server}:${Server.Version()}`, () =>
         ui.col({ w: "full", h: "full", scrollY: true, pad: 16, gap: 12, fill: "bg-base" }, [
           ui.row({ gap: 8 }, [
-            ...(assistant
+            ...(routerUrl
               ? [
                   ui.button({ text: "Server", onPress: open("/_assistant/server") }),
                   ui.button({ text: "Connections", onPress: open("/_assistant/connections") }),
@@ -147,7 +169,7 @@ export default plugin.defineWindow((ctx) => {
           ui.divider(),
           ui.text("Versions", { weight: "semibold" }),
           field("OpenCode", Server.Version() ?? "unknown"),
-          ...(assistant ? [field("Router", status?.router ?? "…")] : []),
+          ...(routerUrl ? [field("Router", status?.router ?? "…")] : []),
           ...(status?.hub ? [field("JupyterHub", status.hub)] : []),
           ...(status?.gateway
             ? [
@@ -164,11 +186,11 @@ export default plugin.defineWindow((ctx) => {
                 ui.text(status.gateway.tier ? USAGE_NOTE : status.gateway.note, { w: "full", wrap: true, size: 12, color: "text-weak" }),
               ]
             : []),
-          ...(assistant || error || rows(status, assistant).length
+          ...(routerUrl || error || rows(status, !!routerUrl).length
             ? [ui.divider(), ui.text("Tokens", { weight: "semibold" })]
             : []),
           ...(error ? [ui.text(error, { color: "status-danger" })] : []),
-          ...rows(status, assistant).map((t) =>
+          ...rows(status, !!routerUrl).map((t) =>
             ui.col({ w: "full", gap: 2 }, [
               ui.row({ gap: 8, align: "center" }, [
                 ui.text(t.name, { weight: "semibold" }),
@@ -177,7 +199,7 @@ export default plugin.defineWindow((ctx) => {
               ...(t.access ? [ui.text(t.access, { w: "full", wrap: true, size: 12, color: "text-weak" })] : []),
             ]),
           ),
-          ...(status && assistant && !rows(status, assistant).length ? [ui.text("No tokens found", { color: "text-weak" })] : []),
+          ...(status && routerUrl && !rows(status, true).length ? [ui.text("No tokens found", { color: "text-weak" })] : []),
         ]),
       )
     },
@@ -190,17 +212,19 @@ export default plugin.defineWindow((ctx) => {
     run: () => Layout.OpenPanel("main"),
   })
 
-  if (!assistant) return
-
+  // Shown while there is an address; the window asks again for each server, and `changed.Fire()` makes
+  // OpenCode call `show` again.
   ctx.AddTitlebarItem({
     id: "home-btn",
-    show: () => ({ label: "Assistant", title: "Open the assistant page", icon: "home" }),
+    show: () => (routerUrl ? { label: "Assistant", title: "Open the assistant page", icon: "home" } : undefined),
     run: () => System.OpenExternal(page("/")),
   })
 
   ctx.AddTitlebarItem({
     id: "connections-btn",
-    show: () => ({ label: "Connections", title: "Open the connections page", icon: "connections" }),
+    show: () => (routerUrl ? { label: "Connections", title: "Open the connections page", icon: "connections" } : undefined),
     run: () => System.OpenExternal(page("/_assistant/connections")),
   })
+
+  findRouter()
 })
