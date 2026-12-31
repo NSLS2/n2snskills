@@ -65,7 +65,6 @@ export default plugin.defineWindow((ctx) => {
   // The router's origin, asked of the active server (its option or $N2SN_ROUTER_URL, checked there), so the
   // links and the health check use the same address. Empty until found.
   let routerUrl = ""
-  let titlebar = false
   let status: Status | undefined
   let error = ""
   let loading = false
@@ -102,8 +101,8 @@ export default plugin.defineWindow((ctx) => {
     return routerUrl + path + (["light", "dark", "system"].includes(scheme) ? `?scheme=${scheme}` : "")
   }
 
-  // Asked at start, when the server changes and on Refresh, so a failed or old answer is not kept. An
-  // answer for another server, or an older question, is dropped.
+  // Asked at start, when the server changes and on Refresh. An answer to an older question (or for another
+  // server) is dropped.
   let asked = 0
   const findRouter = () => {
     const key = server
@@ -111,10 +110,11 @@ export default plugin.defineWindow((ctx) => {
     task.spawn(async () => {
       const res = await Server.RpcAsync("assistant-info", "address", {}, key ? { server: key } : undefined)
       if (mine !== asked) return
-      const found = res.ok ? (res.json as { output?: { routerUrl?: string } }).output?.routerUrl : undefined
-      if ((found ?? "") === routerUrl) return
-      routerUrl = found ?? ""
-      if (routerUrl) addTitlebar()
+      // A failed call keeps what was known; only an answer with no address clears it.
+      if (!res.ok) return
+      const found = (res.json as { output?: { routerUrl?: string } }).output?.routerUrl ?? ""
+      if (found === routerUrl) return
+      routerUrl = found
       changed.Fire()
     })
   }
@@ -212,25 +212,19 @@ export default plugin.defineWindow((ctx) => {
     run: () => Layout.OpenPanel("main"),
   })
 
-  const addTitlebar = () => {
-    if (titlebar) return
-    titlebar = true
-    ctx.AddTitlebarItem({
-      id: "home-btn",
-      show: () => ({ label: "Assistant", title: "Open the assistant page", icon: "home" }),
-      run: () => {
-        if (routerUrl) System.OpenExternal(page("/"))
-      },
-    })
+  // Shown while there is an address; the window asks again for each server, and `changed.Fire()` makes
+  // OpenCode call `show` again.
+  ctx.AddTitlebarItem({
+    id: "home-btn",
+    show: () => (routerUrl ? { label: "Assistant", title: "Open the assistant page", icon: "home" } : undefined),
+    run: () => System.OpenExternal(page("/")),
+  })
 
-    ctx.AddTitlebarItem({
-      id: "connections-btn",
-      show: () => ({ label: "Connections", title: "Open the connections page", icon: "connections" }),
-      run: () => {
-        if (routerUrl) System.OpenExternal(page("/_assistant/connections"))
-      },
-    })
-  }
+  ctx.AddTitlebarItem({
+    id: "connections-btn",
+    show: () => (routerUrl ? { label: "Connections", title: "Open the connections page", icon: "connections" } : undefined),
+    run: () => System.OpenExternal(page("/_assistant/connections")),
+  })
 
   findRouter()
 })

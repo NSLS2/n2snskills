@@ -48,8 +48,9 @@ also comes from `N2SN_ROUTER_URL`, an http or https address of which only the
 origin is used, when the option is not set; the Assistant sets it, so no
 configuration is needed there. The window asks `assistant-info.address`
 (no file is read and no request made) at start, when the server changes and on
-Refresh, so its links and the health check use the same origin. The title-bar
-buttons are added when it first answers with one. Without `hubUrl` the
+Refresh, so its links and the health check use the same origin. A failed call
+keeps the address already known. The title-bar buttons are shown while there is
+one. Without `hubUrl` the
 JupyterHub version is not shown; without `routerUrl` the plugin is not in
 Assistant mode (see above).
 
