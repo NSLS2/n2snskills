@@ -75,6 +75,7 @@ ALLOWED_WORDS = {
     "n2sn",
     "nsls2api",
     "nsls2api_url",
+    "nsls2-repo-setup",
     "n2c-token",
     "n2sn_creds_dir",
     "n2sn-obs-token",

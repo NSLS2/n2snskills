@@ -37,6 +37,7 @@ AZURE_SUBSCRIPTION_ID=00000000-1111-2222-3333-444444444444
 SITE_MD = """\
 # made-up site prose
 The core switch is `zz0999-core-agg-01`, the monitor is `zzmon7` on `Vl9123`, (`10.250.0.0/16`), groups in `OU=Teams,OU=Made`.
+The pixi version is read by the `nsls2-repo-setup` skill.
 Link-local `169.254.1.1` and documentation `192.0.2.0/24` are not site facts.
 """
 
@@ -114,6 +115,7 @@ class WithSite(Base):
             "a longer device name: zz0999-core-agg-01b",
             "another host: zzmon77",
             "a word on the allow list: python3",
+            "a public skill name that the site prose also mentions: nsls2-repo-setup",
         ):
             with self.subTest(line=line):
                 self.assertEqual(csf.problems(line, self.site), [])
