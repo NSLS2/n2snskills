@@ -510,7 +510,9 @@ pushing.
 `--no-ff` makes rebase rewrite every commit, and `--gpg-sign` (or the `-S`
 in `--exec`) signs them; without it the rewritten commits are only signed if
 the user's `commit.gpgsign` is already on. Rewriting is safe because the
-agent never pushes. On NFS homes the rebase can end with
+user pushes the rewritten commits (the agent pushes only review-round commits,
+with `agent_push.py`, and the user force pushes once after signing). On NFS
+homes the rebase can end with
 "error: could not remove '.../rebase-merge'" after succeeding: the commits
 are signed, but the empty directory must be removed before the next
 rebase with `rmdir "$(git rev-parse --git-path rebase-merge)"` (the
@@ -533,8 +535,9 @@ as a signature.
 
 ## After signing: the push command
 
-The agent never pushes (the single exception is the `profile-collection-change`
-skill, in a `bla` session). Step 3 of the hand-over (after the review and
+The agent never pushes by hand. Its two exceptions are the `profile-collection-change`
+skill, in a `bla` session, and `agent_push.py` for review rounds (see "Pushing
+review rounds"). Step 3 of the hand-over (after the review and
 signing steps) is the push command, always with `-C`, an explicit remote and an
 explicit branch:
 

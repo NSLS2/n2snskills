@@ -178,6 +178,8 @@ class Push(Base):
         self.assertNotIn("--force", cmd)
         self.assertFalse([a for a in cmd if a.startswith("+") or a == "-f"])
         self.assertIn("--no-verify", cmd)
+        self.assertIn("--no-signed", cmd)
+        self.assertIn("--no-replace-objects", cmd)
         self.assertTrue(
             any("agent_push.py" in a and "--git-credential-helper" in a for a in cmd)
         )
@@ -230,6 +232,32 @@ class Push(Base):
 
 
 class Refusals(Base):
+    def message_commit(self, name, *messages):
+        path = Path(self.repo) / name
+        path.write_text(name)
+        sh(self.repo, "add", name)
+        sh(
+            self.repo,
+            "commit",
+            "-q",
+            "--no-gpg-sign",
+            *[a for m in messages for a in ("-m", m)],
+        )
+        return sh(self.repo, "rev-parse", "HEAD")
+
+    def removal_commit(self, name):
+        sh(self.repo, "rm", "-q", name)
+        sh(
+            self.repo,
+            "commit",
+            "-q",
+            "--no-gpg-sign",
+            "-m",
+            f"remove {name}",
+            "-m",
+            TRAILER,
+        )
+
     def test_a_pull_request_that_is_not_open(self):
         self.refused("is not open", api_over={"state": "closed"})
 
@@ -321,6 +349,57 @@ class Refusals(Base):
         sh(self.repo, "config", "lfs.repositoryformatversion", "0")
         self.refused("Git LFS")
 
+    def test_a_replacement_ref_cannot_hide_a_commit(self):
+        human = commit(self.repo, "human.txt", trailer=False)
+        lookalike = sh(
+            self.repo,
+            "commit-tree",
+            f"{human}^{{tree}}",
+            "-p",
+            f"{human}^",
+            "-m",
+            "x",
+            "-m",
+            TRAILER,
+        )
+        sh(self.repo, "replace", human, lookalike)
+        self.refused("no Assisted-by trailer")
+
+    def test_a_trailer_in_the_body_followed_by_prose_is_not_an_attribution(self):
+        self.message_commit(
+            "prose.txt", "change prose", TRAILER, "Some prose after it."
+        )
+        self.refused("no Assisted-by trailer")
+
+    def test_a_trailer_as_the_subject_is_not_an_attribution(self):
+        self.message_commit("subject.txt", TRAILER)
+        self.refused("no Assisted-by trailer")
+
+    def test_a_trailer_in_the_last_paragraph_is_an_attribution(self):
+        self.message_commit(
+            "ok.txt",
+            "change ok",
+            "Why.",
+            "Co-authored-by: A <a@example.com>\n" + TRAILER,
+        )
+        record = []
+        self.assertEqual(self.run_push(record=record)[0], 0)
+        self.assertTrue(record)
+
+    def test_a_change_to_dot_github_that_a_later_commit_undoes_is_refused(self):
+        commit(self.repo, ".github/CODEOWNERS")
+        self.removal_commit(".github/CODEOWNERS")
+        self.refused("under .github/")
+
+    def test_lfs_attributes_that_a_later_commit_removes_are_refused(self):
+        commit(
+            self.repo,
+            ".gitattributes",
+            content="*.bin filter=lfs diff=lfs merge=lfs -text\n",
+        )
+        self.removal_commit(".gitattributes")
+        self.refused("Git LFS")
+
     def test_a_clone_whose_config_could_redirect_git(self):
         for key in (
             "url.https://evil.example/.insteadOf",
@@ -358,6 +437,14 @@ class Refusals(Base):
             out, err = io.StringIO(), io.StringIO()
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                 self.assertEqual(ap.main(argv), 2, argv)
+
+
+class PushSigning(Base):
+    def test_a_local_push_gpgsign_setting_does_not_reach_the_push(self):
+        sh(self.repo, "config", "push.gpgSign", "true")
+        record = []
+        self.assertEqual(self.run_push(record=record)[0], 0)
+        self.assertIn("--no-signed", record[0][0])
 
 
 class CredentialHelper(Base):

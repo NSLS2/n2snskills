@@ -16,10 +16,14 @@ read from GitHub, never from the arguments.
 - The branch already exists on GitHub (the user made the first push and opened the pull request).
 - The clone is on that branch, and GitHub's head of it is an ancestor of the clone's HEAD: a fast-forward, so
   nothing is overwritten and nothing is forced.
-- Every commit to be added has one parent, carries no signature and has an `Assisted-by:` trailer: they are the
-  agent's own, not signed or written by anyone else.
-- The commits change nothing under `.github/`, and the repository does not use Git LFS (a push without the LFS
-  objects would break the files).
+- Every commit to be added has one parent, carries no signature and has an `Assisted-by:` trailer in its last
+  paragraph (the trailer block git itself reads): they are the agent's own, not signed or written by anyone else.
+- No commit to be added changes anything under `.github/` (each commit is checked, so a change that a later
+  commit undoes is still refused), and the repository does not use Git LFS at GitHub's head or in any commit to
+  be added (a push without the LFS objects would break the files).
+- Git reads the commits as they are: replacement refs (`refs/replace`) are ignored for every check and for the
+  push, so a replacement cannot hide a commit or a tree from the checks while the push sends the original.
+- The push asks for no signature (`--no-signed`), whatever `push.gpgSign` the clone has.
 
 The push token (`github-token --profile push login`, mounted with `--n2c-token github-push`) lasts 8 hours and is
 the only token that can write. The pull request is read with the read-only token, because the push app is
@@ -98,6 +102,11 @@ def api(path: str, token: str) -> dict:
         ) from None
 
 
+def git(repo: Path, *args: str):
+    """git in the clone with replacement refs ignored: the checks must read the objects the push sends."""
+    return af.git(repo, "--no-replace-objects", *args)
+
+
 def lower(value: object) -> str:
     return str(value or "").lower()
 
@@ -152,20 +161,53 @@ def target(upstream: str, number: str) -> tuple[str, str, str]:
 
 def check_commit(repo: Path, sha: str) -> str | None:
     """Why this commit may not be pushed, or None."""
-    head, _, message = af.git(repo, "cat-file", "commit", sha).stdout.partition("\n\n")
+    head, _, _ = git(repo, "cat-file", "commit", sha).stdout.partition("\n\n")
     lines = head.splitlines()
     if sum(line.startswith("parent ") for line in lines) != 1:
         return "is a merge or a root commit"
     if any(line.startswith("gpgsig") for line in lines):
         return "is signed (the agent pushes only its own unsigned commits)"
-    if not re.search(r"^Assisted-by: \S", message, re.MULTILINE):
-        return "has no Assisted-by trailer (it is not the agent's)"
+    trailer = git(
+        repo, "log", "-1", "--format=%(trailers:key=Assisted-by,valueonly)", sha
+    )
+    if not trailer.stdout.strip():
+        return (
+            "has no Assisted-by trailer in its last paragraph (it is not the agent's)"
+        )
+    changed = git(
+        repo,
+        "diff-tree",
+        "--no-commit-id",
+        "--name-only",
+        "-r",
+        "-z",
+        "--no-renames",
+        sha,
+    )
+    if any(path.startswith(".github/") for path in changed.stdout.split("\0")):
+        return "changes a file under .github/; the agent does not push that"
     return None
+
+
+def uses_lfs(repo: Path, commit: str) -> bool:
+    return (
+        git(
+            repo,
+            "grep",
+            "-q",
+            "filter=lfs",
+            commit,
+            "--",
+            ".gitattributes",
+            ":(glob)**/.gitattributes",
+        ).returncode
+        == 0
+    )
 
 
 def checked_commits(repo: Path, branch: str, remote: str) -> str:
     """The SHA to push, after the checks on the clone. Nothing here uses the network."""
-    config = af.git(repo, "config", "--name-only", "--list")
+    config = git(repo, "config", "--name-only", "--list")
     unsafe = sorted(
         {
             k.split(".", 1)[0].lower()
@@ -178,50 +220,31 @@ def checked_commits(repo: Path, branch: str, remote: str) -> str:
             "this clone's own git config has settings that could change where or how git connects "
             f"({', '.join(s + ' settings' for s in unsafe) or 'config not readable'}); refused"
         )
-    current = af.git(repo, "symbolic-ref", "-q", "--short", "HEAD").stdout.strip()
+    current = git(repo, "symbolic-ref", "-q", "--short", "HEAD").stdout.strip()
     if current != branch:
         raise Stop(
             f"the clone is on {current or 'no branch'}, not on {branch}, the branch of the pull request"
         )
-    head = af.git(repo, "rev-parse", "HEAD").stdout.strip()
-    if af.git(repo, "cat-file", "-e", f"{remote}^{{commit}}").returncode:
+    head = git(repo, "rev-parse", "HEAD").stdout.strip()
+    if git(repo, "cat-file", "-e", f"{remote}^{{commit}}").returncode:
         raise Stop(
             f"GitHub's {branch} ({remote[:12]}) is not in this clone. Run agent_fetch.py {shlex.quote(str(repo))} origin "
             "first, then try again"
         )
-    if af.git(repo, "merge-base", "--is-ancestor", remote, head).returncode:
+    if git(repo, "merge-base", "--is-ancestor", remote, head).returncode:
         raise Stop(
             f"GitHub's {branch} ({remote[:12]}) is not an ancestor of the clone's HEAD: the branch has commits "
             "that are not here, or was rewritten (signed?). Nothing is forced; ask the user"
         )
-    new = af.git(repo, "rev-list", "--reverse", f"{remote}..{head}").stdout.split()
+    new = git(repo, "rev-list", "--reverse", f"{remote}..{head}").stdout.split()
     for sha in new:
         why = check_commit(repo, sha)
         if why:
             raise Stop(f"commit {sha[:12]} {why}")
-    changed = af.git(
-        repo, "diff", "--name-only", "-z", "--no-renames", remote, head
-    ).stdout.split("\0")
-    if any(path.startswith(".github/") for path in changed):
-        raise Stop(
-            "the new commits change a file under .github/; the agent does not push that"
-        )
-    lfs = any(
+    lfs_config = any(
         k.lower() == "lfs.repositoryformatversion" for k in config.stdout.split()
-    ) or (
-        af.git(
-            repo,
-            "grep",
-            "-q",
-            "filter=lfs",
-            head,
-            "--",
-            ".gitattributes",
-            ":(glob)**/.gitattributes",
-        ).returncode
-        == 0
     )
-    if lfs:
+    if lfs_config or any(uses_lfs(repo, commit) for commit in (remote, *new)):
         raise Stop(
             "this repository uses Git LFS; a push without the LFS objects would break the files"
         )
@@ -239,8 +262,8 @@ def push(repo_path: str, upstream: str, number: str) -> int:
         return 0
     res = subprocess.run(
         [
-            "git", "-C", str(repo), *af.config_args(Path(__file__)),
-            "push", "--porcelain", "--no-verify", "--no-follow-tags", "--no-recurse-submodules",
+            "git", "-C", str(repo), "--no-replace-objects", *af.config_args(Path(__file__)),
+            "push", "--porcelain", "--no-verify", "--no-signed", "--no-follow-tags", "--no-recurse-submodules",
             f"https://{af.HOST}/{fork}.git", f"{head}:refs/heads/{branch}",
         ],
         capture_output=True, text=True, check=False, env=af.child_env(),

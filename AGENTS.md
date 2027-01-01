@@ -12,9 +12,10 @@ Follow the `nsls2-commit` skill (NSLS2/n2snskills) for staging, committing
 and commit messages, including the `Assisted-by` trailer. In short: work in
 a worktree or feature branch made from `upstream/main`; the agent may commit
 **unsigned** (`git -c commit.gpgsign=false commit`) and may fetch with the
-skill's `agent_fetch.py`, but never signs, pushes, pulls, merges or tags, and
-gives the user the command to sign its commits
-when they have `commit.gpgsign` enabled.
+skill's `agent_fetch.py`, but never signs, pulls, merges or tags, pushes only
+through the skill's `agent_push.py` (review-round commits to the branch of the
+user's own open pull request), and gives the user the command to sign its
+commits when they have `commit.gpgsign` enabled.
 If the skill is not installed, only stage the files, suggest a Conventional
 Commits message ending with an `Assisted-by: <agent>:<model>` trailer, and
 leave committing and signing to the user.
