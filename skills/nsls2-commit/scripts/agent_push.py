@@ -1,0 +1,276 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
+"""Push the agent's new commits to the branch of an open pull request, with the push token.
+
+Usage: agent_push.py REPO_PATH OWNER/REPO PR_NUMBER
+
+OWNER/REPO is the repository the pull request is in. The push goes to the branch the pull request is made
+from, in the fork named by the pull request, and only when all of these hold. Every fact about the target is
+read from GitHub, never from the arguments.
+
+- The pull request is open, its author is the user the push token belongs to, and its head is a branch of a
+  repository that user owns. It is not the default branch of either repository and not the base branch.
+- The branch already exists on GitHub (the user made the first push and opened the pull request).
+- The clone is on that branch, and GitHub's head of it is an ancestor of the clone's HEAD: a fast-forward, so
+  nothing is overwritten and nothing is forced.
+- Every commit to be added has one parent, carries no signature and has an `Assisted-by:` trailer: they are the
+  agent's own, not signed or written by anyone else.
+- The commits change nothing under `.github/`, and the repository does not use Git LFS (a push without the LFS
+  objects would break the files).
+
+The push token (`github-token --profile push login`, mounted with `--n2c-token github-push`) lasts 8 hours and is
+the only token that can write. The pull request is read with the read-only token, because the push app is
+installed only on the user's forks. The push uses the same protections as agent_fetch.py: a URL built here
+(https://github.com/FORK.git), a credential helper that answers only https://github.com, the environment
+rebuilt from a short list, hooks off, and a clone whose own git config could change where git connects is
+refused. The tokens never appear on a command line, in a URL or in the output.
+
+Exit 0 pushed (or nothing to push), 1 GitHub or the push failed, 2 refused by a check before anything was pushed.
+The tracking refs are not updated: run agent_fetch.py REPO_PATH origin afterwards.
+
+agent_push.py --git-credential-helper OPERATION is the credential helper itself; git runs it.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import shlex
+import subprocess
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import agent_fetch as af
+from n2sn_skills import github_token_file, read_github_token
+
+PUSH_TOKEN = "github-push"
+API = "https://api.github.com"
+REPO = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]+$")
+HOST_LOGIN = "Ask the user to run on the host: github-token login"
+HOST_PUSH_LOGIN = "Ask the user to run on the host: github-token --profile push login (and start the sandbox with --n2c-token github-push)"
+
+
+class Stop(Exception):
+    """A refusal or failure with its exit code. The message never holds a token."""
+
+    def __init__(self, message: str, code: int = 2):
+        super().__init__(message)
+        self.code = code
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None  # a redirect would resend the token somewhere else
+
+
+def api(path: str, token: str) -> dict:
+    request = urllib.request.Request(
+        API + path,
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": "agent_push",
+        },
+    )
+    try:
+        with urllib.request.build_opener(NoRedirect).open(request, timeout=30) as reply:
+            return json.loads(reply.read(2_000_000))
+    except urllib.error.HTTPError as err:
+        why = {
+            401: "the token was rejected (expired?)",
+            403: "the token may not do this",
+            404: "not found, or the GitHub App is not installed there",
+        }.get(err.code, "unexpected answer")
+        raise Stop(
+            f"GitHub answered HTTP {err.code} for {path.split('?')[0]}: {why}", 1
+        ) from None
+    except (urllib.error.URLError, TimeoutError, ValueError) as err:
+        raise Stop(
+            f"could not reach GitHub: {getattr(err, 'reason', err)}", 1
+        ) from None
+
+
+def lower(value: object) -> str:
+    return str(value or "").lower()
+
+
+def target(upstream: str, number: str) -> tuple[str, str, str]:
+    """(fork OWNER/REPO, branch, head SHA on GitHub) of the pull request, after the checks that need GitHub."""
+    push = read_github_token(github_token_file(name=PUSH_TOKEN))
+    if not push:
+        raise Stop(f"no push token. {HOST_PUSH_LOGIN}", 1)
+    read = read_github_token(github_token_file())
+    if not read:
+        raise Stop(f"no read-only token. {HOST_LOGIN}", 1)
+    login = api("/user", push).get("login", "")
+    pr = api(f"/repos/{upstream}/pulls/{number}", read)
+    head, base = pr.get("head") or {}, pr.get("base") or {}
+    fork = head.get("repo") or {}
+    branch = str(head.get("ref", ""))
+    name = str(fork.get("full_name", ""))
+    if pr.get("state") != "open":
+        raise Stop(f"pull request {number} is not open")
+    if lower((pr.get("user") or {}).get("login")) != lower(login):
+        raise Stop(
+            f"pull request {number} was not opened by the user of the push token"
+        )
+    if lower((fork.get("owner") or {}).get("login")) != lower(login) or not REPO.match(
+        name
+    ):
+        raise Stop(
+            f"the head of pull request {number} is not in a repository the user owns"
+        )
+    defaults = {
+        fork.get("default_branch"),
+        (base.get("repo") or {}).get("default_branch"),
+        base.get("ref"),
+    }
+    if branch in defaults:
+        raise Stop(
+            f"{branch} is a default or base branch; the agent does not push there"
+        )
+    if subprocess.run(
+        ["git", "check-ref-format", f"refs/heads/{branch}"], check=False
+    ).returncode:
+        raise Stop("the pull request's branch name is not a valid branch name")
+    ref = api(
+        f"/repos/{name}/git/ref/heads/{urllib.parse.quote(branch, safe='/')}", push
+    )
+    sha = str((ref.get("object") or {}).get("sha", ""))
+    if not re.fullmatch(r"[0-9a-f]{40,64}", sha):
+        raise Stop(f"GitHub did not give the head of {branch} in {name}", 1)
+    return name, branch, sha
+
+
+def check_commit(repo: Path, sha: str) -> str | None:
+    """Why this commit may not be pushed, or None."""
+    head, _, message = af.git(repo, "cat-file", "commit", sha).stdout.partition("\n\n")
+    lines = head.splitlines()
+    if sum(line.startswith("parent ") for line in lines) != 1:
+        return "is a merge or a root commit"
+    if any(line.startswith("gpgsig") for line in lines):
+        return "is signed (the agent pushes only its own unsigned commits)"
+    if not re.search(r"^Assisted-by: \S", message, re.MULTILINE):
+        return "has no Assisted-by trailer (it is not the agent's)"
+    return None
+
+
+def checked_commits(repo: Path, branch: str, remote: str) -> str:
+    """The SHA to push, after the checks on the clone. Nothing here uses the network."""
+    config = af.git(repo, "config", "--name-only", "--list")
+    unsafe = sorted(
+        {
+            k.split(".", 1)[0].lower()
+            for k in config.stdout.split()
+            if af.UNSAFE_LOCAL.match(k)
+        }
+    )
+    if config.returncode or unsafe:
+        raise Stop(
+            "this clone's own git config has settings that could change where or how git connects "
+            f"({', '.join(s + ' settings' for s in unsafe) or 'config not readable'}); refused"
+        )
+    current = af.git(repo, "symbolic-ref", "-q", "--short", "HEAD").stdout.strip()
+    if current != branch:
+        raise Stop(
+            f"the clone is on {current or 'no branch'}, not on {branch}, the branch of the pull request"
+        )
+    head = af.git(repo, "rev-parse", "HEAD").stdout.strip()
+    if af.git(repo, "cat-file", "-e", f"{remote}^{{commit}}").returncode:
+        raise Stop(
+            f"GitHub's {branch} ({remote[:12]}) is not in this clone. Run agent_fetch.py {shlex.quote(str(repo))} origin "
+            "first, then try again"
+        )
+    if af.git(repo, "merge-base", "--is-ancestor", remote, head).returncode:
+        raise Stop(
+            f"GitHub's {branch} ({remote[:12]}) is not an ancestor of the clone's HEAD: the branch has commits "
+            "that are not here, or was rewritten (signed?). Nothing is forced; ask the user"
+        )
+    new = af.git(repo, "rev-list", "--reverse", f"{remote}..{head}").stdout.split()
+    for sha in new:
+        why = check_commit(repo, sha)
+        if why:
+            raise Stop(f"commit {sha[:12]} {why}")
+    changed = af.git(
+        repo, "diff", "--name-only", "-z", "--no-renames", remote, head
+    ).stdout.split("\0")
+    if any(path.startswith(".github/") for path in changed):
+        raise Stop(
+            "the new commits change a file under .github/; the agent does not push that"
+        )
+    lfs = any(
+        k.lower() == "lfs.repositoryformatversion" for k in config.stdout.split()
+    ) or (
+        af.git(
+            repo,
+            "grep",
+            "-q",
+            "filter=lfs",
+            head,
+            "--",
+            ".gitattributes",
+            ":(glob)**/.gitattributes",
+        ).returncode
+        == 0
+    )
+    if lfs:
+        raise Stop(
+            "this repository uses Git LFS; a push without the LFS objects would break the files"
+        )
+    return head
+
+
+def push(repo_path: str, upstream: str, number: str) -> int:
+    repo = Path(repo_path).expanduser()
+    if not REPO.match(upstream) or not re.fullmatch(r"[0-9]{1,9}", number):
+        raise Stop("usage: agent_push.py REPO_PATH OWNER/REPO PR_NUMBER")
+    fork, branch, remote = target(upstream, number)
+    head = checked_commits(repo, branch, remote)
+    if head == remote:
+        print(f"nothing to push: {fork} {branch} is already at {head[:12]}")
+        return 0
+    res = subprocess.run(
+        [
+            "git", "-C", str(repo), *af.config_args(Path(__file__)),
+            "push", "--porcelain", "--no-verify", "--no-follow-tags", "--no-recurse-submodules",
+            f"https://{af.HOST}/{fork}.git", f"{head}:refs/heads/{branch}",
+        ],
+        capture_output=True, text=True, check=False, env=af.child_env(),
+    )  # fmt: skip
+    sys.stdout.write(af.redact(res.stdout))
+    sys.stderr.write(af.redact(res.stderr))
+    if res.returncode:
+        raise Stop(
+            f"the push to {fork} failed (exit {res.returncode}). The push token may be expired, or the push app "
+            f"may not be installed on {fork}, or GitHub refused it. {HOST_PUSH_LOGIN}",
+            1,
+        )
+    print(
+        f"pushed {remote[:12]}..{head[:12]} to {fork} {branch}. Run agent_fetch.py {shlex.quote(str(repo))} origin to update origin/{branch}"
+    )
+    return 0
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) == 2 and argv[0] == af.HELPER_FLAG:
+        return af.credential(argv[1], name=PUSH_TOKEN)
+    if len(argv) != 3:
+        print(__doc__.split("\n\n")[1], file=sys.stderr)
+        return 2
+    try:
+        return push(*argv)
+    except Stop as err:
+        print(f"error: {err}", file=sys.stderr)
+        return err.code
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

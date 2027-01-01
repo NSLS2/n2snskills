@@ -285,14 +285,17 @@ def github_token_suffixes(environ: dict[str, str] | None = None) -> list[str]:
     return sorted(k[len("GH_TOKEN_") :] for k in environ if k.startswith("GH_TOKEN_"))
 
 
-def github_token_file(environ: dict[str, str] | None = None) -> Path:
-    """Where `github-token` (on the host) keeps the read-only GitHub App token that a sandbox mounts."""
+def github_token_file(
+    environ: dict[str, str] | None = None, name: str = "github"
+) -> Path:
+    """Where `github-token` (on the host) keeps a GitHub App token that a sandbox mounts: the read-only token
+    (`github`) or, with `--profile push`, the push token (`github-push`)."""
     environ = os.environ if environ is None else environ
     creds = environ.get("N2SN_CREDS_DIR")
     if creds:
-        return Path(creds) / "github" / "token"
+        return Path(creds) / name / "token"
     runtime = environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
-    return Path(runtime) / "nsls2" / "creds" / "github" / "token"
+    return Path(runtime) / "nsls2" / "creds" / name / "token"
 
 
 def read_token_file(path: Path, pattern: re.Pattern[str]) -> str | None:

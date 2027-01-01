@@ -80,8 +80,10 @@ anonymous GET requests (see "gh api pitfalls").
 
 ## What the tokens may do
 
-The tokens are read-only **by design**. They cannot push and must never be
-used to try.
+The tokens described here are read-only **by design**. They cannot push and
+must never be used to try. The only token that can write is the separate push
+token (`github-push`, NSLS2 N2C Push), which only `nsls2-commit`'s
+`agent_push.py` may use ("Pushing review rounds").
 
 Allowed (read-only):
 

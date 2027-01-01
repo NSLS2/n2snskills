@@ -189,6 +189,17 @@ The posting command is safe to run again on the same file: comments that
 already have a reply from the user are skipped. Without that check a second
 run would add duplicate replies, which an agent's read-only token cannot remove.
 
+## Review rounds with the agent pushing
+
+When the user has armed pushing (the push token is mounted with `--n2c-token
+github-push`; see `nsls2-commit`, "Pushing review rounds"), the agent can run
+the rounds itself: fetch the review, fix the comments as ordinary unsigned
+commits, push with `nsls2-commit`'s `agent_push.py`, wait for the next review
+(next section), and repeat, at most 5 rounds. Stop when Copilot has no new
+comments, when `agent_push.py` refuses, or when the user says stop. Without the
+push token the agent hands the user the push, as before. The replies to the
+comments stay the user's (`copilot_reply.py`).
+
 ## Wait for the review after a push
 
 Copilot does not review at once, and what it does is visible: it is asked (a
