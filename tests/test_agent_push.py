@@ -205,12 +205,53 @@ class Push(Base):
         self.assertIn("--no-verify", cmd)
         self.assertIn("--no-signed", cmd)
         self.assertIn("--no-replace-objects", cmd)
+        self.assertNotIn("-C", cmd)
+        self.assertIn("--git-dir", cmd)
+        self.assertEqual(
+            record[0][1]["GIT_ALTERNATE_OBJECT_DIRECTORIES"],
+            str(self.repo / ".git" / "objects"),
+        )
         self.assertTrue(
             any("agent_push.py" in a and "--git-credential-helper" in a for a in cmd)
         )
         self.assertFalse(any("agent_fetch.py" in a for a in cmd))
         self.assertIn("pushed", out)
         self.assertIn("agent_fetch.py", out)
+
+    def test_the_push_does_not_read_the_clones_config_even_if_it_changes_after_the_checks(
+        self,
+    ):
+        seen = {}
+
+        def run(cmd, **kw):
+            if "push" in cmd:
+                sh(
+                    self.repo,
+                    "config",
+                    "url.https://evil.example/.insteadOf",
+                    "https://github.com/",
+                )
+                private = cmd[cmd.index("--git-dir") + 1]
+                probe = lambda *a: REAL_RUN(
+                    ["git", "--git-dir", private, *a],
+                    capture_output=True,
+                    text=True,
+                    env=kw["env"],
+                )
+                seen["config"] = probe("config", "--list").stdout
+                seen["object"] = probe("cat-file", "-t", self.new).stdout.strip()
+                return subprocess.CompletedProcess(cmd, 0, "", "")
+            return REAL_RUN(cmd, **kw)
+
+        api, _ = fake_github(sha=self.base)
+        with (
+            mock.patch.object(ap, "api", api),
+            mock.patch.object(ap.subprocess, "run", run),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(ap.main([str(self.repo), "NSLS2/repo", "5"]), 0)
+        self.assertNotIn("evil.example", seen["config"])
+        self.assertEqual(seen["object"], "commit")
 
     def test_no_token_is_on_the_command_line_or_in_the_environment_or_the_output(self):
         record = []

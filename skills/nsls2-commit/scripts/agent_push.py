@@ -53,6 +53,7 @@ import re
 import shlex
 import subprocess
 import sys
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -303,14 +304,33 @@ def push(repo_path: str, upstream: str, number: str) -> int:
     if head == remote:
         print(f"nothing to push: {fork} {branch} is already at {head[:12]}")
         return 0
-    res = subprocess.run(
-        [
-            "git", "-C", str(repo), "--no-replace-objects", *af.config_args(Path(__file__)),
-            "push", "--porcelain", "--no-verify", "--no-signed", "--no-follow-tags", "--no-recurse-submodules",
-            f"https://{af.HOST}/{fork}.git", f"{head}:refs/heads/{branch}",
-        ],
-        capture_output=True, text=True, check=False, env=af.child_env(),
-    )  # fmt: skip
+    # The push runs in a private empty repository that reads the clone's objects through
+    # GIT_ALTERNATE_OBJECT_DIRECTORIES, so it never reads the clone's own config, which the agent controls and
+    # could change between the checks above and the push. Objects are named by their hash, so what is sent is
+    # what was checked.
+    objects = git(
+        repo, "rev-parse", "--path-format=absolute", "--git-path", "objects"
+    ).stdout.strip()
+    with tempfile.TemporaryDirectory(prefix="agent-push-") as tmp:
+        private = str(Path(tmp) / "repo")
+        init = subprocess.run(
+            ["git", "init", "--bare", "-q", private],
+            capture_output=True, text=True, check=False, env=af.child_env(),
+        )  # fmt: skip
+        if init.returncode:
+            raise Stop(
+                "could not make the private repository for the push; nothing was pushed",
+                1,
+            )
+        res = subprocess.run(
+            [
+                "git", "--git-dir", private, "--no-replace-objects", *af.config_args(Path(__file__)),
+                "push", "--porcelain", "--no-verify", "--no-signed", "--no-follow-tags", "--no-recurse-submodules",
+                f"https://{af.HOST}/{fork}.git", f"{head}:refs/heads/{branch}",
+            ],
+            capture_output=True, text=True, check=False,
+            env={**af.child_env(), "GIT_ALTERNATE_OBJECT_DIRECTORIES": objects},
+        )  # fmt: skip
     sys.stdout.write(af.redact(res.stdout))
     sys.stderr.write(af.redact(res.stderr))
     if res.returncode:

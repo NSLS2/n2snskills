@@ -215,6 +215,14 @@ the branch head, read again just before the push, are still as they were.
 Otherwise it pushes nothing, says why and exits 2 (1 when GitHub or the push
 failed).
 
+The push itself runs in a private, empty repository that reads the clone's
+objects, so it never reads the clone's own git config, which could change after
+the checks. Limit: the `Assisted-by` trailer shows that a commit says it is the
+agent's, not that the agent wrote it (the agent can make a commit with that
+trailer from anything it imports). The user reads and signs what was pushed at
+the end of the round; the script does not keep a protected record of the
+agent's own commits.
+
 - **Fetch first and after.** Run `agent_fetch.py <repo-path> origin` before the
   first push of a round, so GitHub's head is in the clone, and again after the
   push to update `origin/<branch>`.
