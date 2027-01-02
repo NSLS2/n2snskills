@@ -332,7 +332,9 @@ def push(repo_path: str, upstream: str, number: str) -> int:
                 f"https://{af.HOST}/{fork}.git", f"{head}:refs/heads/{branch}",
             ],
             capture_output=True, text=True, check=False,
-            env={**af.child_env(), "GIT_ALTERNATE_OBJECT_DIRECTORIES": objects},
+            # Quoted (git reads a leading double quote as a C-style quoted path): the list is separated by
+            # colons, and a clone's path can hold one.
+            env={**af.child_env(), "GIT_ALTERNATE_OBJECT_DIRECTORIES": json.dumps(objects, ensure_ascii=False)},
         )  # fmt: skip
     sys.stdout.write(af.redact(res.stdout))
     sys.stderr.write(af.redact(res.stderr))

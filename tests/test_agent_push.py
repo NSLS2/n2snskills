@@ -209,7 +209,7 @@ class Push(Base):
         self.assertIn("--git-dir", cmd)
         self.assertEqual(
             record[0][1]["GIT_ALTERNATE_OBJECT_DIRECTORIES"],
-            str(self.repo / ".git" / "objects"),
+            json.dumps(str(self.repo / ".git" / "objects")),
         )
         self.assertTrue(
             any("agent_push.py" in a and "--git-credential-helper" in a for a in cmd)
@@ -251,6 +251,36 @@ class Push(Base):
         ):
             self.assertEqual(ap.main([str(self.repo), "NSLS2/repo", "5"]), 0)
         self.assertNotIn("evil.example", seen["config"])
+        self.assertEqual(seen["object"], "commit")
+
+    def test_a_clone_whose_path_has_a_colon_or_a_quote_still_gives_its_objects_to_the_push(
+        self,
+    ):
+        odd = self.d / 're:po "x"'
+        self.repo.rename(odd)
+        self.repo = odd
+        seen = {}
+
+        def run(cmd, **kw):
+            if "push" in cmd:
+                private = cmd[cmd.index("--git-dir") + 1]
+                probe = REAL_RUN(
+                    ["git", "--git-dir", private, "cat-file", "-t", self.new],
+                    capture_output=True,
+                    text=True,
+                    env=kw["env"],
+                )
+                seen["object"] = probe.stdout.strip() or probe.stderr.strip()
+                return subprocess.CompletedProcess(cmd, 0, "", "")
+            return REAL_RUN(cmd, **kw)
+
+        api, _ = fake_github(sha=self.base)
+        with (
+            mock.patch.object(ap, "api", api),
+            mock.patch.object(ap.subprocess, "run", run),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(ap.main([str(self.repo), "NSLS2/repo", "5"]), 0)
         self.assertEqual(seen["object"], "commit")
 
     def test_no_token_is_on_the_command_line_or_in_the_environment_or_the_output(self):
