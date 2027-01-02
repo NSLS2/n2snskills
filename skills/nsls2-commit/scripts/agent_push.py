@@ -219,7 +219,9 @@ def uses_lfs(repo: Path, commit: str) -> bool:
             repo,
             "grep",
             "-q",
-            "filter=lfs",
+            "-E",
+            # An attribute line, not a comment that mentions the filter.
+            r"^[[:space:]]*[^#[:space:]].*[[:space:]]filter=lfs([[:space:]]|$)",
             commit,
             "--",
             ":(top).gitattributes",
@@ -255,12 +257,13 @@ def checked_commits(repo: Path, branch: str, remote: str) -> str:
             "this clone is shallow or has a grafts file: git would show the checks a different history than the "
             "one the push sends; refused"
         )
-    current = git(
-        repo, "symbolic-ref", "-q", "--short", "HEAD", ok=(0, 1)
-    ).stdout.strip()
-    if current != branch:
+    # The full name: --short would call refs/tags/NAME (or any other ref) NAME too, and would write the branch
+    # as heads/NAME when a tag has the same name.
+    current = git(repo, "symbolic-ref", "-q", "HEAD", ok=(0, 1)).stdout.strip()
+    if current != f"refs/heads/{branch}":
         raise Stop(
-            f"the clone is on {current or 'no branch'}, not on {branch}, the branch of the pull request"
+            f"the clone is on {current.removeprefix('refs/heads/') or 'no branch'}, not on {branch}, the branch "
+            "of the pull request"
         )
     head = git(repo, "rev-parse", "HEAD").stdout.strip()
     # git exits 128 for an object name it does not know: that is "not in this clone", not a failure to check.

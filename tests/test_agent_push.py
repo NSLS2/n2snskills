@@ -401,6 +401,21 @@ class Refusals(Base):
         commit(self.repo, ".github/workflows/ci.yml")
         self.refused("under .github/")
 
+    def test_head_on_a_tag_with_the_branchs_name_is_not_the_branch(self):
+        sh(self.repo, "update-ref", "refs/tags/feature", self.new)
+        sh(self.repo, "symbolic-ref", "HEAD", "refs/tags/feature")
+        self.refused("not on feature")
+
+    def test_a_tag_with_the_branchs_name_does_not_stop_the_push(self):
+        sh(self.repo, "tag", "feature", self.base)
+        self.assertEqual(self.run_push()[0], 0)
+
+    def test_a_comment_that_mentions_the_lfs_filter_is_not_lfs(self):
+        commit(
+            self.repo, ".gitattributes", content="# no filter=lfs here\n*.txt text\n"
+        )
+        self.assertEqual(self.run_push()[0], 0)
+
     def test_a_repository_with_git_lfs_attributes(self):
         commit(
             self.repo,
