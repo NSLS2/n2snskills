@@ -351,6 +351,16 @@ class GitHubToken(unittest.TestCase):
             lib.github_token_file(env), Path("/run/user/1000/nsls2/creds/github/token")
         )
 
+    def test_the_push_token_file_is_beside_the_read_token_file(self):
+        self.assertEqual(
+            lib.github_token_file({"N2SN_CREDS_DIR": "/c"}, name="github-push"),
+            Path("/c/github-push/token"),
+        )
+        self.assertEqual(
+            lib.github_token_file({"XDG_RUNTIME_DIR": "/run/user/1000"}, "github-push"),
+            Path("/run/user/1000/nsls2/creds/github-push/token"),
+        )
+
 
 class SlackToken(unittest.TestCase):
     """slack_token_file and read_slack_token: a Slack user token is not a JWT."""

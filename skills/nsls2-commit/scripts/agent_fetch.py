@@ -109,13 +109,16 @@ FF_ALLOWED = re.compile(
 # Settings in the clone's own config that could change where or how the fetch connects or authenticates.
 UNSAFE_LOCAL = re.compile(
     r"^(?:http|https|url|credential|protocol|include|includeif|trace2)\.|"
-    r"^core\.(?:askpass|gitproxy|sshcommand)$",
+    r"^core\.(?:askpass|gitproxy|sshcommand|alternaterefscommand|alternaterefsprefixes)$",
     re.IGNORECASE,
 )
 
 
-def credential(operation: str, stdin=sys.stdin, stdout=sys.stdout) -> int:
-    """The credential helper: the token for a `get` of https://github.com, nothing for anything else."""
+def credential(
+    operation: str, stdin=sys.stdin, stdout=sys.stdout, name: str = "github"
+) -> int:
+    """The credential helper: the token for a `get` of https://github.com, nothing for anything else. `name` is
+    the token file (agent_push.py asks for the push token)."""
     if operation != "get":
         return 0  # store and erase: nothing is kept, so nothing to do
     fields: dict[str, str] = {}
@@ -127,7 +130,7 @@ def credential(operation: str, stdin=sys.stdin, stdout=sys.stdout) -> int:
         fields[key] = value
     if fields.get("protocol") != "https" or fields.get("host") != HOST:
         return 0
-    token = read_github_token(github_token_file())
+    token = read_github_token(github_token_file(name=name))
     if not token:
         return 0
     stdout.write(f"username=x-access-token\npassword={token}\n")
@@ -184,9 +187,10 @@ def git(repo: Path, *args: str, env=None) -> subprocess.CompletedProcess:
     )
 
 
-def config_args() -> list[str]:
-    """The -c options of the fetch: one helper (this script) for https://github.com, verified https only."""
-    helper = f"!{shlex.quote(sys.executable)} {shlex.quote(str(Path(__file__).resolve()))} {HELPER_FLAG}"
+def config_args(script: Path = Path(__file__)) -> list[str]:
+    """The -c options of the fetch: one helper (`script`, this one unless agent_push.py passes its own) for
+    https://github.com, verified https only."""
+    helper = f"!{shlex.quote(sys.executable)} {shlex.quote(str(script.resolve()))} {HELPER_FLAG}"
     pairs = [
         "credential.helper=",
         f"credential.https://{HOST}.helper=",
