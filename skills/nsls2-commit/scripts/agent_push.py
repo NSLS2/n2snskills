@@ -24,9 +24,12 @@ read from GitHub, never from the arguments.
 - Git reads the commits as they are: replacement refs (`refs/replace`) are ignored for every check and for the
   push, so a replacement cannot hide a commit or a tree from the checks while the push sends the original.
 - The push asks for no signature (`--no-signed`), whatever `push.gpgSign` the clone has.
+- A git command that fails while the checks run (a broken config, an error from the history walk) stops the
+  push: only the exit status that means "nothing found" counts as nothing found. A configured remote named
+  like the push URL (which git would use in place of the URL, with its own pushurl) is refused.
 - A shallow clone or one with a grafts file is refused: git would show the checks another history than the one
-  the push sends. GitHub is asked for the pull request and the branch head a second time just before the push,
-  and a change in between stops it (a short window is left: only GitHub can close it).
+  the push sends. GitHub is asked for the pull request (its base too) and the branch head a second time just
+  before the push, and a change in between stops it (a short window is left: only GitHub can close it).
 
 The push token (`github-token --profile push login`, mounted with `--n2c-token github-push`) lasts 8 hours and is
 the only token that can write. The pull request is read with the read-only token, because the push app is
@@ -105,17 +108,25 @@ def api(path: str, token: str) -> dict:
         ) from None
 
 
-def git(repo: Path, *args: str):
-    """git in the clone with replacement refs ignored: the checks must read the objects the push sends."""
-    return af.git(repo, "--no-replace-objects", *args)
+def git(repo: Path, *args: str, ok: tuple[int, ...] = (0,)):
+    """git in the clone with replacement refs ignored: the checks must read the objects the push sends. An exit
+    status that is not in `ok` stops the push: a check that could not run is not a check that found nothing."""
+    result = af.git(repo, "--no-replace-objects", *args)
+    if result.returncode not in ok:
+        raise Stop(
+            f"git {args[0]} failed (exit {result.returncode}) while checking the clone; refused"
+        )
+    return result
 
 
 def lower(value: object) -> str:
     return str(value or "").lower()
 
 
-def target(upstream: str, number: str) -> tuple[str, str, str]:
-    """(fork OWNER/REPO, branch, head SHA on GitHub) of the pull request, after the checks that need GitHub."""
+def target(upstream: str, number: str) -> tuple[str, str, str, str, str]:
+    """(fork OWNER/REPO, branch, head SHA on GitHub, base OWNER/REPO, base branch) of the pull request, after
+    the checks that need GitHub. The base is part of it so that a pull request retargeted between two calls is
+    noticed."""
     push = read_github_token(github_token_file(name=PUSH_TOKEN))
     if not push:
         raise Stop(f"no push token. {HOST_PUSH_LOGIN}", 1)
@@ -159,7 +170,13 @@ def target(upstream: str, number: str) -> tuple[str, str, str]:
     sha = str((ref.get("object") or {}).get("sha", ""))
     if not re.fullmatch(r"[0-9a-f]{40,64}", sha):
         raise Stop(f"GitHub did not give the head of {branch} in {name}", 1)
-    return name, branch, sha
+    return (
+        name,
+        branch,
+        sha,
+        str((base.get("repo") or {}).get("full_name", "")),
+        str(base.get("ref", "")),
+    )
 
 
 def check_commit(repo: Path, sha: str) -> str | None:
@@ -203,6 +220,7 @@ def uses_lfs(repo: Path, commit: str) -> bool:
             "--",
             ".gitattributes",
             ":(glob)**/.gitattributes",
+            ok=(0, 1),
         ).returncode
         == 0
     )
@@ -210,14 +228,13 @@ def uses_lfs(repo: Path, commit: str) -> bool:
 
 def checked_commits(repo: Path, branch: str, remote: str) -> str:
     """The SHA to push, after the checks on the clone. Nothing here uses the network."""
-    config = git(repo, "config", "--name-only", "--list")
-    unsafe = sorted(
-        {
-            k.split(".", 1)[0].lower()
-            for k in config.stdout.split()
-            if af.UNSAFE_LOCAL.match(k)
-        }
-    )
+    config = af.git(repo, "--no-replace-objects", "config", "--name-only", "--list")
+    names = config.stdout.split()
+    unsafe = {k.split(".", 1)[0].lower() for k in names if af.UNSAFE_LOCAL.match(k)}
+    # `git push URL` uses a configured remote that is named like the URL, with its own pushurl or helper.
+    if any(re.match(r"^remote\..*://", k, re.IGNORECASE) for k in names):
+        unsafe.add("remote (named like a URL)")
+    unsafe = sorted(unsafe)
     if config.returncode or unsafe:
         raise Stop(
             "this clone's own git config has settings that could change where or how git connects "
@@ -234,18 +251,21 @@ def checked_commits(repo: Path, branch: str, remote: str) -> str:
             "this clone is shallow or has a grafts file: git would show the checks a different history than the "
             "one the push sends; refused"
         )
-    current = git(repo, "symbolic-ref", "-q", "--short", "HEAD").stdout.strip()
+    current = git(
+        repo, "symbolic-ref", "-q", "--short", "HEAD", ok=(0, 1)
+    ).stdout.strip()
     if current != branch:
         raise Stop(
             f"the clone is on {current or 'no branch'}, not on {branch}, the branch of the pull request"
         )
     head = git(repo, "rev-parse", "HEAD").stdout.strip()
-    if git(repo, "cat-file", "-e", f"{remote}^{{commit}}").returncode:
+    # git exits 128 for an object name it does not know: that is "not in this clone", not a failure to check.
+    if git(repo, "cat-file", "-e", f"{remote}^{{commit}}", ok=(0, 1, 128)).returncode:
         raise Stop(
             f"GitHub's {branch} ({remote[:12]}) is not in this clone. Run agent_fetch.py {shlex.quote(str(repo))} origin "
             "first, then try again"
         )
-    if git(repo, "merge-base", "--is-ancestor", remote, head).returncode:
+    if git(repo, "merge-base", "--is-ancestor", remote, head, ok=(0, 1)).returncode:
         raise Stop(
             f"GitHub's {branch} ({remote[:12]}) is not an ancestor of the clone's HEAD: the branch has commits "
             "that are not here, or was rewritten (signed?). Nothing is forced; ask the user"
@@ -269,9 +289,10 @@ def push(repo_path: str, upstream: str, number: str) -> int:
     repo = Path(repo_path).expanduser()
     if not REPO.match(upstream) or not re.fullmatch(r"[0-9]{1,9}", number):
         raise Stop("usage: agent_push.py REPO_PATH OWNER/REPO PR_NUMBER")
-    fork, branch, remote = target(upstream, number)
+    snapshot = target(upstream, number)
+    fork, branch, remote = snapshot[:3]
     head = checked_commits(repo, branch, remote)
-    if target(upstream, number) != (fork, branch, remote):
+    if target(upstream, number) != snapshot:
         raise Stop(
             "the pull request or its branch changed while the checks ran (closed, retargeted or pushed to); "
             "nothing was pushed. Run agent_fetch.py and try again"

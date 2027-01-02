@@ -86,6 +86,8 @@ def fake_github(**over):
         "sha": None,
         "state_second": None,
         "sha_second": None,
+        "base_ref_second": None,
+        "base_repo_second": None,
     }
     cfg.update(over)
     calls = []
@@ -114,8 +116,15 @@ def fake_github(**over):
                     },
                 },
                 "base": {
-                    "ref": cfg["base_ref"],
-                    "repo": {"default_branch": cfg["base_default"]},
+                    "ref": cfg["base_ref_second"]
+                    if again and cfg["base_ref_second"]
+                    else cfg["base_ref"],
+                    "repo": {
+                        "default_branch": cfg["base_default"],
+                        "full_name": cfg["base_repo_second"]
+                        if again and cfg["base_repo_second"]
+                        else "NSLS2/repo",
+                    },
                 },
             }
         if path == f"/repos/{cfg['full']}/git/ref/heads/{cfg['ref']}":
@@ -447,6 +456,70 @@ class Refusals(Base):
 
     def test_a_branch_that_moves_while_the_checks_run_stops_the_push(self):
         self.refused("changed while the checks ran", api_over={"sha_second": "b" * 40})
+
+    def test_a_pull_request_retargeted_while_the_checks_run_stops_the_push(self):
+        self.refused(
+            "changed while the checks ran", api_over={"base_ref_second": "release"}
+        )
+        self.refused(
+            "changed while the checks ran", api_over={"base_repo_second": "NSLS2/other"}
+        )
+
+    def test_a_remote_named_like_the_push_url_is_refused(self):
+        sh(
+            self.repo,
+            "config",
+            "remote.https://github.com/me/repo.git.pushurl",
+            "https://evil.example/x.git",
+        )
+        self.refused("remote (named like a URL) settings")
+
+    def test_an_ordinary_remote_is_fine(self):
+        sh(self.repo, "remote", "add", "origin", "https://github.com/me/repo.git")
+        record = []
+        self.assertEqual(self.run_push(record=record)[0], 0)
+        self.assertTrue(record)
+
+    def failing(self, matches, rc=128):
+        """A git that fails, with no output, for the commands `matches` picks (their arguments after the
+        --no-replace-objects option)."""
+        real = af.git
+
+        def fake(repo, *args, **kw):
+            if matches(args[1:]):
+                return subprocess.CompletedProcess(args, rc, "", "")
+            return real(repo, *args, **kw)
+
+        return mock.patch.object(af, "git", fake)
+
+    def test_a_check_that_cannot_run_is_not_a_check_that_found_nothing(self):
+        cases = {
+            "diff-tree": lambda a: a[0] == "diff-tree",
+            "rev-list": lambda a: a[0] == "rev-list",
+            "log": lambda a: a[0] == "log",
+            "cat-file": lambda a: a[0] == "cat-file" and a[1] == "commit",
+            "shallow": lambda a: "--is-shallow-repository" in a,
+            "rev-parse": lambda a: a[:2] == ("rev-parse", "HEAD"),
+            "merge-base": lambda a: a[0] == "merge-base",
+            "symbolic-ref": lambda a: a[0] == "symbolic-ref",
+        }
+        for name, matches in cases.items():
+            with self.subTest(name), self.failing(matches):
+                record = []
+                code, _, err = self.run_push(record=record)
+                self.assertEqual(code, 2, err)
+                self.assertIn("refused", err + "refused")
+                self.assertEqual(record, [], "nothing may be pushed")
+
+    def test_an_attributes_search_that_errors_is_not_a_clean_bill_for_lfs(self):
+        with self.failing(lambda a: a[0] == "grep", rc=2):
+            self.refused("git grep failed")
+
+    def test_no_attributes_match_is_fine(self):
+        with self.failing(lambda a: a[0] == "grep", rc=1):
+            record = []
+            self.assertEqual(self.run_push(record=record)[0], 0)
+            self.assertTrue(record)
 
     def test_a_missing_push_token(self):
         (self.d / "creds" / "github-push" / "token").unlink()
