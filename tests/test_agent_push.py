@@ -84,17 +84,26 @@ def fake_github(**over):
         "base_default": "main",
         "base_ref": "main",
         "sha": None,
+        "state_second": None,
+        "sha_second": None,
     }
     cfg.update(over)
     calls = []
+    pr_reads = []
 
     def api(path, token):
         calls.append((path, token))
         if path == "/user":
             return {"login": cfg["login"]}
         if path == "/repos/NSLS2/repo/pulls/5":
+            pr_reads.append(path)
+            again = len(pr_reads) > 1
             return {
-                "state": cfg["state"],
+                "state": (
+                    cfg["state_second"]
+                    if again and cfg["state_second"]
+                    else cfg["state"]
+                ),
                 "user": {"login": cfg["author"]},
                 "head": {
                     "ref": cfg["ref"],
@@ -110,7 +119,14 @@ def fake_github(**over):
                 },
             }
         if path == f"/repos/{cfg['full']}/git/ref/heads/{cfg['ref']}":
-            return {"object": {"sha": cfg["sha"]}}
+            again = len(pr_reads) > 1
+            return {
+                "object": {
+                    "sha": cfg["sha_second"]
+                    if again and cfg["sha_second"]
+                    else cfg["sha"]
+                }
+            }
         raise AssertionError(f"unexpected API path {path}")
 
     return api, calls
@@ -199,14 +215,12 @@ class Push(Base):
         self,
     ):
         self.run_push()
-        self.assertEqual(
-            self.calls,
-            [
-                ("/user", PUSH_TOKEN),
-                ("/repos/NSLS2/repo/pulls/5", READ_TOKEN),
-                ("/repos/me/repo/git/ref/heads/feature", PUSH_TOKEN),
-            ],
-        )
+        once = [
+            ("/user", PUSH_TOKEN),
+            ("/repos/NSLS2/repo/pulls/5", READ_TOKEN),
+            ("/repos/me/repo/git/ref/heads/feature", PUSH_TOKEN),
+        ]
+        self.assertEqual(self.calls, once + once)
 
     def test_nothing_to_push_when_github_is_already_at_head(self):
         record = []
@@ -405,6 +419,8 @@ class Refusals(Base):
             "url.https://evil.example/.insteadOf",
             "credential.helper",
             "http.proxy",
+            "core.alternateRefsCommand",
+            "core.alternateRefsPrefixes",
         ):
             with self.subTest(key=key):
                 sh(
@@ -415,6 +431,22 @@ class Refusals(Base):
                 )
                 self.refused("settings that could change where or how git connects")
                 sh(self.repo, "config", "--unset", key)
+
+    def test_a_grafts_file_cannot_hide_commits_from_the_checks(self):
+        two = commit(self.repo, "two.txt", trailer=False)
+        (self.repo / ".git" / "info").mkdir(exist_ok=True)
+        (self.repo / ".git" / "info" / "grafts").write_text(f"{two} {self.new}\n")
+        self.refused("grafts file")
+
+    def test_a_shallow_clone_is_refused(self):
+        (self.repo / ".git" / "shallow").write_text(self.base + "\n")
+        self.refused("shallow")
+
+    def test_a_pull_request_that_closes_while_the_checks_run_stops_the_push(self):
+        self.refused("is not open", api_over={"state_second": "closed"})
+
+    def test_a_branch_that_moves_while_the_checks_run_stops_the_push(self):
+        self.refused("changed while the checks ran", api_over={"sha_second": "b" * 40})
 
     def test_a_missing_push_token(self):
         (self.d / "creds" / "github-push" / "token").unlink()

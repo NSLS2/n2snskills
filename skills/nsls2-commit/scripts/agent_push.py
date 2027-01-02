@@ -24,6 +24,9 @@ read from GitHub, never from the arguments.
 - Git reads the commits as they are: replacement refs (`refs/replace`) are ignored for every check and for the
   push, so a replacement cannot hide a commit or a tree from the checks while the push sends the original.
 - The push asks for no signature (`--no-signed`), whatever `push.gpgSign` the clone has.
+- A shallow clone or one with a grafts file is refused: git would show the checks another history than the one
+  the push sends. GitHub is asked for the pull request and the branch head a second time just before the push,
+  and a change in between stops it (a short window is left: only GitHub can close it).
 
 The push token (`github-token --profile push login`, mounted with `--n2c-token github-push`) lasts 8 hours and is
 the only token that can write. The pull request is read with the read-only token, because the push app is
@@ -220,6 +223,17 @@ def checked_commits(repo: Path, branch: str, remote: str) -> str:
             "this clone's own git config has settings that could change where or how git connects "
             f"({', '.join(s + ' settings' for s in unsafe) or 'config not readable'}); refused"
         )
+    # A grafts file and a shallow clone change which parents git sees (--no-replace-objects does not turn a
+    # grafts file off), so the history walk below could miss commits that the push sends.
+    grafts = Path(git(repo, "rev-parse", "--git-path", "info/grafts").stdout.strip())
+    if (
+        git(repo, "rev-parse", "--is-shallow-repository").stdout.strip() == "true"
+        or (repo / grafts).exists()
+    ):
+        raise Stop(
+            "this clone is shallow or has a grafts file: git would show the checks a different history than the "
+            "one the push sends; refused"
+        )
     current = git(repo, "symbolic-ref", "-q", "--short", "HEAD").stdout.strip()
     if current != branch:
         raise Stop(
@@ -257,6 +271,11 @@ def push(repo_path: str, upstream: str, number: str) -> int:
         raise Stop("usage: agent_push.py REPO_PATH OWNER/REPO PR_NUMBER")
     fork, branch, remote = target(upstream, number)
     head = checked_commits(repo, branch, remote)
+    if target(upstream, number) != (fork, branch, remote):
+        raise Stop(
+            "the pull request or its branch changed while the checks ran (closed, retargeted or pushed to); "
+            "nothing was pushed. Run agent_fetch.py and try again"
+        )
     if head == remote:
         print(f"nothing to push: {fork} {branch} is already at {head[:12]}")
         return 0

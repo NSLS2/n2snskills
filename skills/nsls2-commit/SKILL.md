@@ -206,9 +206,12 @@ the pull request is open and was opened by the push token's user from a branch
 of a repository that user owns; that branch is not a default or base branch and
 exists on GitHub; the clone is on it, and GitHub's head of the branch is an
 ancestor of the clone's `HEAD` (a fast-forward: never a force); every new
-commit has one parent, no signature and an `Assisted-by` trailer; nothing under
-`.github/` changes; and the repository does not use Git LFS. Otherwise it
-pushes nothing, says why and exits 2 (1 when GitHub or the push failed).
+commit has one parent, no signature and an `Assisted-by` trailer (in the last
+paragraph); no commit changes anything under `.github/`; the repository does not
+use Git LFS; the clone is not shallow and has no grafts file; and the pull
+request and the branch head, read again just before the push, are still as they
+were. Otherwise it pushes nothing, says why and exits 2 (1 when GitHub or the
+push failed).
 
 - **Fetch first and after.** Run `agent_fetch.py <repo-path> origin` before the
   first push of a round, so GitHub's head is in the clone, and again after the

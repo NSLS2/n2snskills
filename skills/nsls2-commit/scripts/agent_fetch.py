@@ -109,7 +109,7 @@ FF_ALLOWED = re.compile(
 # Settings in the clone's own config that could change where or how the fetch connects or authenticates.
 UNSAFE_LOCAL = re.compile(
     r"^(?:http|https|url|credential|protocol|include|includeif|trace2)\.|"
-    r"^core\.(?:askpass|gitproxy|sshcommand)$",
+    r"^core\.(?:askpass|gitproxy|sshcommand|alternaterefscommand|alternaterefsprefixes)$",
     re.IGNORECASE,
 )
 
