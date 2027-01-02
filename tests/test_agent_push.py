@@ -521,6 +521,33 @@ class Refusals(Base):
             self.assertEqual(self.run_push(record=record)[0], 0)
             self.assertTrue(record)
 
+    def test_a_local_diff_relative_setting_cannot_hide_paths_outside_a_subdirectory(
+        self,
+    ):
+        sub = self.repo / "sub"
+        sub.mkdir()
+        commit(self.repo, ".github/CODEOWNERS")
+        sh(self.repo, "config", "diff.relative", "true")
+        self.repo, top = sub, self.repo
+        try:
+            self.refused("under .github/")
+        finally:
+            self.repo = top
+
+    def test_lfs_attributes_at_the_top_are_found_when_repo_path_is_a_subdirectory(self):
+        sub = self.repo / "sub"
+        sub.mkdir()
+        commit(
+            self.repo,
+            ".gitattributes",
+            content="*.bin filter=lfs diff=lfs merge=lfs -text\n",
+        )
+        self.repo, top = sub, self.repo
+        try:
+            self.refused("Git LFS")
+        finally:
+            self.repo = top
+
     def test_a_missing_push_token(self):
         (self.d / "creds" / "github-push" / "token").unlink()
         code, _, err = self.run_push()

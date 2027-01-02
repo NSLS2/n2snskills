@@ -24,6 +24,8 @@ read from GitHub, never from the arguments.
 - Git reads the commits as they are: replacement refs (`refs/replace`) are ignored for every check and for the
   push, so a replacement cannot hide a commit or a tree from the checks while the push sends the original.
 - The push asks for no signature (`--no-signed`), whatever `push.gpgSign` the clone has.
+- The checks are repository-wide whatever REPO_PATH is (a subdirectory of the clone is accepted): paths come from
+  `git diff-tree --no-relative` and the LFS attributes are searched from the top of the repository.
 - A git command that fails while the checks run (a broken config, an error from the history walk) stops the
   push: only the exit status that means "nothing found" counts as nothing found. A configured remote named
   like the push URL (which git would use in place of the URL, with its own pushurl) is refused.
@@ -202,6 +204,7 @@ def check_commit(repo: Path, sha: str) -> str | None:
         "-r",
         "-z",
         "--no-renames",
+        "--no-relative",  # a local diff.relative=true would hide paths outside a subdirectory REPO_PATH
         sha,
     )
     if any(path.startswith(".github/") for path in changed.stdout.split("\0")):
@@ -218,8 +221,8 @@ def uses_lfs(repo: Path, commit: str) -> bool:
             "filter=lfs",
             commit,
             "--",
-            ".gitattributes",
-            ":(glob)**/.gitattributes",
+            ":(top).gitattributes",
+            ":(top,glob)**/.gitattributes",  # from the top of the repository, wherever REPO_PATH is
             ok=(0, 1),
         ).returncode
         == 0
